@@ -579,6 +579,9 @@ func computeBillingPreview(db *sql.DB, noRawat string, obatModeOverride string) 
 	// (h_beli, harga beli/modal apotek). Basis "modal" TIDAK ikut menambahkan
 	// embalase/tuslah ke total (itu biaya jasa racik/kemasan yang melekat ke
 	// harga jual, bukan bagian dari modal obatnya).
+	// Urutan: per obat (digabung spt Khanza) tapi diurutkan menurut WAKTU
+	// PEMBERIAN PERTAMA obat tsb (MIN tgl_perawatan+jam), bukan per jenis —
+	// supaya rincian obat terbaca kronologis.
 	if !hidden["Obat & BHP"] {
 		obatMode := obatModeOverride
 		if obatMode == "" {
@@ -597,7 +600,7 @@ func computeBillingPreview(db *sql.DB, noRawat string, obatModeOverride string) 
 			INNER JOIN jenis ON databarang.kdjns = jenis.kdjns
 			WHERE detail_pemberian_obat.no_rawat = ?
 			GROUP BY databarang.kode_brng, detail_pemberian_obat.h_beli
-			ORDER BY jenis.nama
+			ORDER BY MIN(CONCAT(detail_pemberian_obat.tgl_perawatan, ' ', detail_pemberian_obat.jam)), databarang.nama_brng
 		`, noRawat)
 		} else {
 			obatRows, err = db.Query(`
@@ -610,7 +613,7 @@ func computeBillingPreview(db *sql.DB, noRawat string, obatModeOverride string) 
 			INNER JOIN jenis ON databarang.kdjns = jenis.kdjns
 			WHERE detail_pemberian_obat.no_rawat = ?
 			GROUP BY databarang.kode_brng, detail_pemberian_obat.biaya_obat
-			ORDER BY jenis.nama
+			ORDER BY MIN(CONCAT(detail_pemberian_obat.tgl_perawatan, ' ', detail_pemberian_obat.jam)), databarang.nama_brng
 		`, noRawat)
 		}
 		if err == nil {
