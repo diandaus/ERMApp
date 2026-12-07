@@ -497,7 +497,7 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
                 padding: '6px 14px',
                 borderRadius: 8,
                 border: 'none',
-                background: '#1AB1E5',
+                background: '#04C99E',
                 color: '#ffffff',
                 cursor: 'pointer',
                 fontSize: 12,
@@ -523,7 +523,7 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
                     icon: 'warning',
                     title: 'Peringatan',
                     text: 'Silakan pilih pasien terlebih dahulu',
-                    confirmButtonColor: '#1AB1E5'
+                    confirmButtonColor: '#04C99E'
                   });
                   return;
                 }
@@ -555,7 +555,7 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
                     icon: 'warning',
                     title: 'Peringatan',
                     text: 'Silakan pilih pasien terlebih dahulu',
-                    confirmButtonColor: '#1AB1E5'
+                    confirmButtonColor: '#04C99E'
                   });
                   return;
                 }
@@ -576,14 +576,14 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
                     const res = await fetch(`/api/registrasi/${selectedPatient.no_rawat}`, { method: 'DELETE' });
                     const data = await res.json();
                     if (!res.ok) {
-                      Swal.fire({ icon: 'error', title: 'Gagal', text: data.error || 'Gagal menghapus data', confirmButtonColor: '#1AB1E5' });
+                      Swal.fire({ icon: 'error', title: 'Gagal', text: data.error || 'Gagal menghapus data', confirmButtonColor: '#04C99E' });
                       return;
                     }
-                    Swal.fire({ icon: 'success', title: 'Berhasil', text: 'Data registrasi berhasil dihapus', confirmButtonColor: '#1AB1E5' });
+                    Swal.fire({ icon: 'success', title: 'Berhasil', text: 'Data registrasi berhasil dihapus', confirmButtonColor: '#04C99E' });
                     fetchPatients();
                     setSelectedPatient(null);
                   } catch {
-                    Swal.fire({ icon: 'error', title: 'Error', text: 'Terjadi kesalahan saat menghapus', confirmButtonColor: '#1AB1E5' });
+                    Swal.fire({ icon: 'error', title: 'Error', text: 'Terjadi kesalahan saat menghapus', confirmButtonColor: '#04C99E' });
                   }
                 }
               }}
@@ -773,13 +773,13 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
                         setSelectedPatient(patient);
                       }}
                       style={{
-                        background: isSelected ? '#e0f2fe' : baseBg,
+                        background: isSelected ? '#EBFAED' : baseBg,
                         cursor: 'pointer',
                         transition: 'background 0.2s'
                       }}
                       onMouseEnter={(e) => {
                         if (!isSelected) {
-                          e.currentTarget.style.background = '#f0f9ff';
+                          e.currentTarget.style.background = '#F4FBF8';
                         }
                       }}
                       onMouseLeave={(e) => {
@@ -798,16 +798,16 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
                           style={{
                             padding: '4px 8px',
                             borderRadius: 2,
-                            border: '1px solid #1AB1E5',
-                            background: '#1AB1E5',
+                            border: '1px solid #04C99E',
+                            background: '#04C99E',
                             color: '#ffffff',
                             cursor: 'pointer',
                             fontSize: 11,
                             fontWeight: 600,
                             transition: 'all 0.2s ease'
                           }}
-                          onMouseEnter={(e) => { e.currentTarget.style.background = '#0891B2'; }}
-                          onMouseLeave={(e) => { e.currentTarget.style.background = '#1AB1E5'; }}
+                          onMouseEnter={(e) => { e.currentTarget.style.background = '#04B58E'; }}
+                          onMouseLeave={(e) => { e.currentTarget.style.background = '#04C99E'; }}
                         >
                           {patient.no_rawat}
                         </button>
@@ -817,7 +817,7 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
                           {patient.nm_pasien} <span style={{ color: '#6b7280' }}>({patient.umur})</span>
                         </div>
                       </td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', fontSize: 12, fontWeight: 600, color: '#1AB1E5' }}>
+                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', fontSize: 12, fontWeight: 600, color: '#04C99E' }}>
                         {patient.no_rkm_medis}
                       </td>
                       <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', fontSize: 12, color: '#374151' }}>
@@ -850,13 +850,13 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
                                 }
                               }}
                               style={{
-                                padding: '4px 8px', borderRadius: 2, border: '1px solid #1AB1E5',
-                                background: '#ffffff', color: '#1AB1E5', cursor: 'pointer',
+                                padding: '4px 8px', borderRadius: 2, border: '1px solid #04C99E',
+                                background: '#ffffff', color: '#04C99E', cursor: 'pointer',
                                 fontSize: 11, fontWeight: 600, transition: 'all 0.2s ease',
                                 display: 'flex', alignItems: 'center', gap: 4,
                               }}
-                              onMouseEnter={(e) => { e.currentTarget.style.background = '#1AB1E5'; e.currentTarget.style.color = '#ffffff'; }}
-                              onMouseLeave={(e) => { e.currentTarget.style.background = '#ffffff'; e.currentTarget.style.color = '#1AB1E5'; }}
+                              onMouseEnter={(e) => { e.currentTarget.style.background = '#04C99E'; e.currentTarget.style.color = '#ffffff'; }}
+                              onMouseLeave={(e) => { e.currentTarget.style.background = '#ffffff'; e.currentTarget.style.color = '#04C99E'; }}
                             >
                               BPJS
                               <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -876,7 +876,7 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
                                 <button
                                   onClick={() => handleOpenSep(patient)}
                                   style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: '10px 12px', border: 'none', background: 'transparent', color: '#374151', fontSize: 12, textAlign: 'left', cursor: 'pointer' }}
-                                  onMouseEnter={(e) => { e.currentTarget.style.background = '#e0f2fe'; e.currentTarget.style.color = '#1AB1E5'; }}
+                                  onMouseEnter={(e) => { e.currentTarget.style.background = '#EBFAED'; e.currentTarget.style.color = '#04C99E'; }}
                                   onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#374151'; }}
                                 >
                                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -889,7 +889,7 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
                                 <button
                                   onClick={() => { setShowBpjsDropdown(null); setHistoriPelayananPatient(patient); }}
                                   style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: '10px 12px', border: 'none', background: 'transparent', color: '#374151', fontSize: 12, textAlign: 'left', cursor: 'pointer' }}
-                                  onMouseEnter={(e) => { e.currentTarget.style.background = '#e0f2fe'; e.currentTarget.style.color = '#1AB1E5'; }}
+                                  onMouseEnter={(e) => { e.currentTarget.style.background = '#EBFAED'; e.currentTarget.style.color = '#04C99E'; }}
                                   onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#374151'; }}
                                 >
                                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

@@ -1028,6 +1028,17 @@ func main() {
 		log.Fatalf("gagal inisialisasi tabel erm_tablet_akses: %v", err)
 	}
 
+	// Referensi wilayah Kemendagri (tabel baru ERMApp, bukan tabel Khanza);
+	// pengisian awal di latar belakang supaya startup tidak tertahan.
+	if err := ensurePasienWilayahTable(db); err != nil {
+		log.Printf("gagal inisialisasi tabel erm_pasien_wilayah: %v", err)
+	}
+	if err := ensureWilayahTable(db); err != nil {
+		log.Printf("gagal inisialisasi tabel erm_wilayah: %v", err)
+	} else {
+		go seedWilayahJikaKosong(db)
+	}
+
 	if err := ensureTabletRilisTable(db); err != nil {
 		log.Fatalf("gagal inisialisasi tabel erm_tablet_rilis: %v", err)
 	}
@@ -3588,6 +3599,13 @@ func main() {
 	r.GET("/api/triase-igd-macam-kasus", getMasterTriaseMacamKasus(db))
 	r.GET("/api/soap/saran", getSoapSaran(db))
 	r.GET("/api/riwayat-rpd/*no_rawat", getRiwayatRpdTerakhir(db))
+	r.GET("/api/pasien/no-rm-berikutnya", getNoRmBerikutnya(db))
+	r.POST("/api/pendaftaran/pasien", simpanPasienBaru(db))
+	r.PUT("/api/pendaftaran/pasien/:no_rkm_medis", updatePasien(db))
+	r.GET("/api/pendaftaran/pasien-lengkap/:no_rkm_medis", getPasienLengkap(db))
+	r.GET("/api/wilayah/kecamatan", getSaranKecamatan(db))
+	r.GET("/api/wilayah/kelurahan", getSaranKelurahan(db))
+	r.GET("/api/wilayah/ref", getWilayahRef(db))
 	r.GET("/api/triase-igd-skala/:n", getMasterTriaseSkala(db))
 	r.POST("/api/triase-igd/simpan", saveTriaseIGD(db))
 

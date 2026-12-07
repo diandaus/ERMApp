@@ -31,7 +31,7 @@ type PatientBrief = {
 // StepperIcon — pengganti panah dropdown native pada <select>, sama dgn
 // TriaseStepperIcon di ModalInputTriase.tsx.
 const StepperIcon: React.FC = () => (
-  <div style={{ position: 'absolute', right: 6, top: '50%', transform: 'translateY(-50%)', width: 18, height: 18, borderRadius: 4, background: '#1AB1E5', display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
+  <div style={{ position: 'absolute', right: 6, top: '50%', transform: 'translateY(-50%)', width: 18, height: 18, borderRadius: 0, background: '#04C99E', display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
     <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
       <polyline points="17 8.5 12 3.5 7 8.5"></polyline>
       <polyline points="7 15.5 12 20.5 17 15.5"></polyline>
@@ -51,6 +51,14 @@ export const ModalRegistrasi: React.FC<ModalRegistrasiProps> = ({ isOpen, onClos
   // berjalan, supaya panel tidak langsung hilang begitu isOpen jadi false.
   const [mounted, setMounted] = React.useState(false);
   const [visible, setVisible] = React.useState(false);
+
+  // Esc menutup modal (sama dgn modal Template Catatan).
+  React.useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
   React.useEffect(() => {
     if (isOpen) {
       setMounted(true);
@@ -420,48 +428,35 @@ export const ModalRegistrasi: React.FC<ModalRegistrasiProps> = ({ isOpen, onClos
 
   return (
     <>
-    {/* Panel slide-in dari kanan, PERSIS pola ResepModal.tsx (overlay fixed
-        + panel anchor kanan full-height 50vw, header + tombol close bulat,
-        body scrollable, footer sticky), ganti dari versi lama (dialog card
-        mengambang di tengah, radius 20/16). */}
+    {/* Dialog tepat di bawah navbar (padding atas 64px = navbar 56px +
+        jarak 8px) — gaya PERSIS modal "Template Catatan"
+        (CatatanDokterTab.tsx): sudut siku, header judul + ×, body scroll,
+        footer tombol rata kanan. Warna aksen tosca (tema Pendaftaran). */}
     <div
-      style={{ position: 'fixed', inset: 0, background: 'rgba(0, 0, 0, 0.5)', zIndex: 1000, opacity: visible ? 1 : 0, transition: 'opacity 0.3s ease' }}
+      style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 1000, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '64px 16px 16px', opacity: visible ? 1 : 0, transition: 'opacity 0.2s ease' }}
       onClick={onClose}
     >
       <div
         style={{
-          position: 'absolute', top: 0, right: 0, bottom: 0, width: '50vw', maxWidth: '90vw',
-          background: '#ffffff', boxShadow: '-8px 0 24px rgba(0,0,0,0.15)',
-          display: 'flex', flexDirection: 'column',
-          transform: visible ? 'translateX(0)' : 'translateX(100%)', transition: 'transform 0.3s ease',
+          background: '#fff', borderRadius: 0, width: 'min(960px, 100%)', maxHeight: 'calc(100vh - 80px)',
+          display: 'flex', flexDirection: 'column', overflow: 'hidden',
+          transform: visible ? 'none' : 'translateY(8px)', transition: 'transform 0.2s ease',
         }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div style={{ padding: '14px 20px', borderBottom: '1px solid #e5e7eb', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexShrink: 0 }}>
-          <div style={{ fontSize: 13, color: '#000000' }}>Input Pendaftaran Baru</div>
-          <button
-            type="button"
-            onClick={onClose}
-            style={{
-              width: 28, height: 28, borderRadius: '50%', border: '1px solid #e5e7eb',
-              background: '#ffffff', boxShadow: '0 1px 3px rgba(0,0,0,0.1)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: 18, lineHeight: 1, cursor: 'pointer', color: '#6b7280', padding: 0,
-              flexShrink: 0,
-            }}
-          >
-            &times;
-          </button>
+        <div style={{ padding: '12px 16px', borderBottom: '1px solid #e5e7eb', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexShrink: 0 }}>
+          <span style={{ fontSize: 14, fontWeight: 600, color: '#111827' }}>Input Pendaftaran Baru</span>
+          <button type="button" onClick={onClose} title="Tutup" style={{ border: 'none', background: 'transparent', cursor: 'pointer', fontSize: 20, lineHeight: 1, color: '#6b7280' }}>&times;</button>
         </div>
 
         {/* Body — scrollable */}
-        <div style={{ flex: 1, overflowY: 'auto', padding: 20, minHeight: 0 }}>
+        <div style={{ flex: 1, overflowY: 'auto', padding: 16, minHeight: 0 }}>
           {/* Success Message */}
           {successMsg && (
             <div style={{
               padding: '10px 12px',
-              borderRadius: 8,
+              borderRadius: 0,
               background: '#ecfdf3',
               color: '#166534',
               fontSize: 12,
@@ -475,7 +470,7 @@ export const ModalRegistrasi: React.FC<ModalRegistrasiProps> = ({ isOpen, onClos
           {error && (
             <div style={{
               padding: '10px 12px',
-              borderRadius: 8,
+              borderRadius: 0,
               background: '#fef2f2',
               color: '#b91c1c',
               fontSize: 12,
@@ -488,13 +483,15 @@ export const ModalRegistrasi: React.FC<ModalRegistrasiProps> = ({ isOpen, onClos
           {/* Form */}
           <form id="form-registrasi" onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
 
-            {/* 1 kolom — panel cuma 50vw, 2 kolom lama jadi terlalu sempit */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 10 }}>
+            {/* 2 kolom — tata letak PERSIS modal Registrasi IGD
+                (ModalRegistrasiIGD.tsx): kiri data kunjungan, kanan data
+                pasien & penanggung jawab. */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
               {/* LEFT COLUMN */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {/* 1. No. Reg + No. Rawat + Tgl. Reg + Jam — sebaris */}
+                {/* 1. No. Reg + No. Rawat (sebaris) */}
                 <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
-                  <div style={{ flex: '0 0 110px', minWidth: 0 }}>
+                  <div style={{ flex: '0 0 120px', minWidth: 0 }}>
                     <label style={{ display: 'block', fontSize: 11, marginBottom: 4, color: '#374151', fontWeight: 500, whiteSpace: 'nowrap' }}>No. Reg. :</label>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                       <input
@@ -504,7 +501,7 @@ export const ModalRegistrasi: React.FC<ModalRegistrasiProps> = ({ isOpen, onClos
                         readOnly={autoNoReg}
                         placeholder="001"
                         title={autoNoReg ? 'Auto: berdasarkan poli + dokter' : 'Manual'}
-                        style={{ flex: 1, width: '100%', padding: '8px 10px', borderRadius: 4, border: '1px solid #d1d5db', fontSize: 13, outline: 'none', boxSizing: 'border-box', minWidth: 0, background: autoNoReg ? '#f3f4f6' : '#fff', color: autoNoReg ? '#6b7280' : '#111827' }}
+                        style={{ flex: 1, width: '100%', padding: '8px 10px', borderRadius: 0, border: '1px solid #d1d5db', fontSize: 13, outline: 'none', boxSizing: 'border-box', minWidth: 0, background: autoNoReg ? '#f3f4f6' : '#fff', color: autoNoReg ? '#6b7280' : '#111827' }}
                       />
                       <input
                         type="checkbox"
@@ -515,7 +512,6 @@ export const ModalRegistrasi: React.FC<ModalRegistrasiProps> = ({ isOpen, onClos
                       />
                     </div>
                   </div>
-
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <label style={{ display: 'block', fontSize: 11, marginBottom: 4, color: '#374151', fontWeight: 500, whiteSpace: 'nowrap' }}>No. Rawat :</label>
                     <input
@@ -523,20 +519,22 @@ export const ModalRegistrasi: React.FC<ModalRegistrasiProps> = ({ isOpen, onClos
                       value={noRawat}
                       onChange={(e) => setNoRawat(e.target.value)}
                       placeholder="2024/01/01/000001"
-                      style={{ width: '100%', padding: '8px 10px', borderRadius: 4, border: '1px solid #d1d5db', fontSize: 13, outline: 'none', boxSizing: 'border-box', minWidth: 0 }}
+                      style={{ width: '100%', padding: '8px 10px', borderRadius: 0, border: '1px solid #d1d5db', fontSize: 13, outline: 'none', boxSizing: 'border-box', minWidth: 0 }}
                     />
                   </div>
+                </div>
 
-                  <div style={{ flex: '0 0 auto', minWidth: 0 }}>
+                {/* 2. Tgl. Reg + Jam */}
+                <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
                     <label style={{ display: 'block', fontSize: 11, marginBottom: 4, color: '#374151', fontWeight: 500, whiteSpace: 'nowrap' }}>Tgl. Reg. :</label>
                     <input
                       type="date"
                       value={tglReg}
                       onChange={(e) => setTglReg(e.target.value)}
-                      style={{ padding: '8px 10px', borderRadius: 4, border: '1px solid #d1d5db', fontSize: 13, outline: 'none', boxSizing: 'border-box', minWidth: 0 }}
+                      style={{ width: '100%', padding: '8px 10px', borderRadius: 0, border: '1px solid #d1d5db', fontSize: 13, outline: 'none', boxSizing: 'border-box', minWidth: 0 }}
                     />
                   </div>
-
                   <div style={{ flex: '0 0 auto', minWidth: 0 }}>
                     <label style={{ display: 'block', fontSize: 11, marginBottom: 4, color: '#374151', fontWeight: 500, whiteSpace: 'nowrap' }}>Jam :</label>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -548,7 +546,7 @@ export const ModalRegistrasi: React.FC<ModalRegistrasiProps> = ({ isOpen, onClos
                           setUseAutoTime(false);
                         }}
                         step="1"
-                        style={{ padding: '8px 10px', borderRadius: 4, border: '1px solid #d1d5db', fontSize: 13, outline: 'none', boxSizing: 'border-box', minWidth: 0 }}
+                        style={{ padding: '8px 10px', borderRadius: 0, border: '1px solid #d1d5db', fontSize: 13, outline: 'none', boxSizing: 'border-box', minWidth: 0 }}
                       />
                       <input
                         type="checkbox"
@@ -558,259 +556,6 @@ export const ModalRegistrasi: React.FC<ModalRegistrasiProps> = ({ isOpen, onClos
                         title="Gunakan waktu saat ini"
                       />
                     </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* RIGHT COLUMN */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {/* 1. No. Rekam Medik */}
-                <div>
-                  <label style={{ display: 'block', fontSize: 11, marginBottom: 4, color: '#374151', fontWeight: 500 }}>
-                    No.Rekam Medik :
-                  </label>
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    <input
-                      type="text"
-                      value={noRkmMedis}
-                      onChange={(e) => setNoRkmMedis(e.target.value)}
-                      onBlur={() => fetchPatient(noRkmMedis.trim())}
-                      placeholder="No. RM"
-                      style={{
-                        width: '30%',
-                        padding: '8px 10px',
-                        borderRadius: 4,
-                        border: '1px solid #d1d5db',
-                        fontSize: 13,
-                        outline: 'none'
-                      }}
-                    />
-                    <input
-                      type="text"
-                      value={patient?.nm_pasien || ''}
-                      readOnly
-                      placeholder="Nama Pasien"
-                      style={{
-                        flex: 1,
-                        padding: '8px 10px',
-                        borderRadius: 4,
-                        border: '1px solid #d1d5db',
-                        fontSize: 13,
-                        outline: 'none',
-                        background: '#f9fafb',
-                        color: '#374151'
-                      }}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowModalPasien(true)}
-                      style={{
-                        padding: '8px 12px',
-                        borderRadius: 4,
-                        border: '1px solid #d1d5db',
-                        background: '#fff',
-                        cursor: 'pointer',
-                        fontSize: 13,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center'
-                      }}
-                      title="Cari pasien"
-                    >
-                      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 28 28">
-                        <g stroke="none" strokeWidth="1" fill="none" fillRule="evenodd">
-                          <g transform="translate(-258.000000, -933.000000)" fill="#000000">
-                            <path d="M269,944 C269.001,943.445 268.555,942.999 268,943 C267.445,943.001 267.001,943.445 267,944 L267,951 C267,951.555 267.445,952.001 268,952 L275,952 C275.555,951.999 275.999,951.556 276,951 C276.001,950.444 275.555,949.999 275,950 L270.509,950 L285.293,935.217 C285.684,934.826 285.684,934.192 285.293,933.802 C284.902,933.412 284.269,933.412 283.879,933.802 L269,948.681 L269,944 L269,944 Z M284,946 L284,957 C284,958.087 283.086,959 282,959 L261.935,959.033 C260.848,959.033 259.967,958.152 259.967,957.065 L260,937 C260,935.913 260.914,935 262,935 L273,935 L273,933 L262,933 C259.827,933 258,935.221 258,937.394 L258,957.065 C258,959.238 259.762,961 261.935,961 L281.606,961 C283.779,961 286,959.173 286,957 L286,946 L284,946 L284,946 Z"></path>
-                          </g>
-                        </g>
-                      </svg>
-                    </button>
-                  </div>
-                </div>
-
-                {/* 2. Penanggung Jawab & Hubungan (sebaris) */}
-                <div style={{ display: 'flex', gap: 8 }}>
-                  {/* Penanggung Jawab */}
-                  <div style={{ flex: 1 }}>
-                    <label style={{ display: 'block', fontSize: 11, marginBottom: 4, color: '#374151', fontWeight: 500 }}>
-                      Penanggung Jawab :
-                    </label>
-                    <input
-                      type="text"
-                      value={pJawab}
-                      onChange={(e) => setPJawab(e.target.value)}
-                      placeholder="Nama penanggung jawab"
-                      style={{
-                        width: '100%',
-                        padding: '8px 10px',
-                        borderRadius: 4,
-                        border: '1px solid #d1d5db',
-                        fontSize: 13,
-                        outline: 'none',
-                        boxSizing: 'border-box'
-                      }}
-                    />
-                  </div>
-
-                  {/* Hubungan */}
-                  <div style={{ flex: 1 }}>
-                    <label style={{ display: 'block', fontSize: 11, marginBottom: 4, color: '#374151', fontWeight: 500 }}>
-                      Hubungan :
-                    </label>
-                    <input
-                      type="text"
-                      value={hubunganPj}
-                      onChange={(e) => setHubunganPj(e.target.value)}
-                      placeholder="Hubungan"
-                      style={{
-                        width: '100%',
-                        padding: '8px 10px',
-                        borderRadius: 4,
-                        border: '1px solid #d1d5db',
-                        fontSize: 13,
-                        outline: 'none',
-                        boxSizing: 'border-box'
-                      }}
-                    />
-                  </div>
-                </div>
-
-                {/* 3. Alamat P.J. & Status (sebaris) */}
-                <div style={{ display: 'flex', gap: 8 }}>
-                  {/* Alamat P.J. */}
-                  <div style={{ flex: 1 }}>
-                    <label style={{ display: 'block', fontSize: 11, marginBottom: 4, color: '#374151', fontWeight: 500 }}>
-                      Alamat P.J. :
-                    </label>
-                    <input
-                      type="text"
-                      value={almtPj}
-                      onChange={(e) => setAlmtPj(e.target.value)}
-                      placeholder="Alamat penanggung jawab"
-                      style={{
-                        width: '100%',
-                        padding: '8px 10px',
-                        borderRadius: 4,
-                        border: '1px solid #d1d5db',
-                        fontSize: 13,
-                        outline: 'none',
-                        boxSizing: 'border-box'
-                      }}
-                    />
-                  </div>
-
-                  {/* Status */}
-                  <div style={{ flex: 1 }}>
-                    <label style={{ display: 'block', fontSize: 11, marginBottom: 4, color: '#374151', fontWeight: 500 }}>
-                      Status :
-                    </label>
-                    <input
-                      type="text"
-                      value={statusDaftar}
-                      onChange={(e) => setStatusDaftar(e.target.value)}
-                      placeholder="Status"
-                      style={{
-                        width: '100%',
-                        padding: '8px 10px',
-                        borderRadius: 4,
-                        border: '1px solid #d1d5db',
-                        fontSize: 13,
-                        outline: 'none',
-                        boxSizing: 'border-box'
-                      }}
-                    />
-                  </div>
-                </div>
-
-                {/* 4. Jenis Bayar & No. Ka (sebaris) */}
-                <div style={{ display: 'flex', gap: 8 }}>
-                  {/* Jenis Bayar */}
-                  <div style={{ flex: 1 }}>
-                    <label style={{ display: 'block', fontSize: 11, marginBottom: 4, color: '#374151', fontWeight: 500 }}>
-                      Jenis Bayar :
-                    </label>
-                    <div style={{ position: 'relative' }}>
-                      <select
-                        value={kdPj}
-                        onChange={(e) => {
-                          setKdPj(e.target.value);
-                          setNmPj(penjab.find(p => p.kd_pj === e.target.value)?.nm_pj || '');
-                        }}
-                        style={{
-                          width: '100%',
-                          padding: '8px 30px 8px 10px',
-                          borderRadius: 4,
-                          border: '1px solid #d1d5db',
-                          fontSize: 13,
-                          outline: 'none',
-                          background: '#fff',
-                          color: '#111827',
-                          boxSizing: 'border-box',
-                          appearance: 'none',
-                          WebkitAppearance: 'none',
-                          cursor: 'pointer'
-                        }}
-                      >
-                        {penjab.length === 0 && <option value="">Memuat...</option>}
-                        {penjab.map(p => <option key={p.kd_pj} value={p.kd_pj}>{p.nm_pj}</option>)}
-                      </select>
-                      <StepperIcon />
-                    </div>
-                  </div>
-
-                  {/* No. Ka */}
-                  <div style={{ flex: 1 }}>
-                    <label style={{ display: 'block', fontSize: 11, marginBottom: 4, color: '#374151', fontWeight: 500 }}>
-                      No. Ka :
-                    </label>
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      <input
-                        type="text"
-                        value={noKartu}
-                        onChange={(e) => setNoKartu(e.target.value)}
-                        onBlur={() => fetchPatientByNoKartu(noKartu.trim())}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            fetchPatientByNoKartu(noKartu.trim());
-                          }
-                        }}
-                        placeholder="Nomor kartu"
-                        style={{
-                          flex: 1,
-                          padding: '8px 10px',
-                          borderRadius: 4,
-                          border: '1px solid #d1d5db',
-                          fontSize: 13,
-                          outline: 'none'
-                        }}
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {/* 8. Asal Rujukan */}
-                <div>
-                  <label style={{ display: 'block', fontSize: 11, marginBottom: 4, color: '#374151', fontWeight: 500 }}>
-                    Asal Rujukan :
-                  </label>
-                  <div style={{ position: 'relative' }}>
-                    <input
-                      type="text"
-                      value={asalRujukan}
-                      onChange={(e) => setAsalRujukan(e.target.value)}
-                      placeholder="Asal rujukan pasien"
-                      style={{
-                        width: '100%',
-                        boxSizing: 'border-box',
-                        padding: '8px 30px 8px 10px',
-                        borderRadius: 4,
-                        border: '1px solid #d1d5db',
-                        fontSize: 13,
-                        outline: 'none'
-                      }}
-                    />
-                    <StepperIcon />
                   </div>
                 </div>
 
@@ -832,7 +577,7 @@ export const ModalRegistrasi: React.FC<ModalRegistrasiProps> = ({ isOpen, onClos
                       style={{
                         width: '28%',
                         padding: '8px 10px',
-                        borderRadius: 4,
+                        borderRadius: 0,
                         border: '1px solid #d1d5db',
                         fontSize: 13,
                         outline: 'none'
@@ -846,7 +591,7 @@ export const ModalRegistrasi: React.FC<ModalRegistrasiProps> = ({ isOpen, onClos
                       style={{
                         flex: 1,
                         padding: '8px 10px',
-                        borderRadius: 4,
+                        borderRadius: 0,
                         border: '1px solid #d1d5db',
                         fontSize: 13,
                         outline: 'none',
@@ -859,7 +604,7 @@ export const ModalRegistrasi: React.FC<ModalRegistrasiProps> = ({ isOpen, onClos
                       onClick={() => setShowModalDokter(true)}
                       style={{
                         padding: '8px 12px',
-                        borderRadius: 4,
+                        borderRadius: 0,
                         border: '1px solid #d1d5db',
                         background: '#fff',
                         cursor: 'pointer',
@@ -899,7 +644,7 @@ export const ModalRegistrasi: React.FC<ModalRegistrasiProps> = ({ isOpen, onClos
                       style={{
                         width: '23%',
                         padding: '8px 10px',
-                        borderRadius: 4,
+                        borderRadius: 0,
                         border: '1px solid #d1d5db',
                         fontSize: 13,
                         outline: 'none'
@@ -913,7 +658,7 @@ export const ModalRegistrasi: React.FC<ModalRegistrasiProps> = ({ isOpen, onClos
                       style={{
                         flex: 1,
                         padding: '8px 10px',
-                        borderRadius: 4,
+                        borderRadius: 0,
                         border: '1px solid #d1d5db',
                         fontSize: 13,
                         outline: 'none',
@@ -929,7 +674,7 @@ export const ModalRegistrasi: React.FC<ModalRegistrasiProps> = ({ isOpen, onClos
                       style={{
                         width: '27%',
                         padding: '8px 10px',
-                        borderRadius: 4,
+                        borderRadius: 0,
                         border: '1px solid #d1d5db',
                         fontSize: 13,
                         outline: 'none',
@@ -942,7 +687,7 @@ export const ModalRegistrasi: React.FC<ModalRegistrasiProps> = ({ isOpen, onClos
                       onClick={() => setShowModalPoli(true)}
                       style={{
                         padding: '8px 12px',
-                        borderRadius: 4,
+                        borderRadius: 0,
                         border: '1px solid #d1d5db',
                         background: '#fff',
                         cursor: 'pointer',
@@ -964,18 +709,278 @@ export const ModalRegistrasi: React.FC<ModalRegistrasiProps> = ({ isOpen, onClos
                   </div>
                 </div>
               </div>
+
+              {/* RIGHT COLUMN */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {/* 1. No. Rekam Medik */}
+                <div>
+                  <label style={{ display: 'block', fontSize: 11, marginBottom: 4, color: '#374151', fontWeight: 500 }}>
+                    No.Rekam Medik :
+                  </label>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <input
+                      type="text"
+                      value={noRkmMedis}
+                      onChange={(e) => setNoRkmMedis(e.target.value)}
+                      onBlur={() => fetchPatient(noRkmMedis.trim())}
+                      placeholder="No. RM"
+                      style={{
+                        width: '30%',
+                        padding: '8px 10px',
+                        borderRadius: 0,
+                        border: '1px solid #d1d5db',
+                        fontSize: 13,
+                        outline: 'none'
+                      }}
+                    />
+                    <input
+                      type="text"
+                      value={patient?.nm_pasien || ''}
+                      readOnly
+                      placeholder="Nama Pasien"
+                      style={{
+                        flex: 1,
+                        padding: '8px 10px',
+                        borderRadius: 0,
+                        border: '1px solid #d1d5db',
+                        fontSize: 13,
+                        outline: 'none',
+                        background: '#f9fafb',
+                        color: '#374151'
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowModalPasien(true)}
+                      style={{
+                        padding: '8px 12px',
+                        borderRadius: 0,
+                        border: '1px solid #d1d5db',
+                        background: '#fff',
+                        cursor: 'pointer',
+                        fontSize: 13,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center'
+                      }}
+                      title="Cari pasien"
+                    >
+                      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 28 28">
+                        <g stroke="none" strokeWidth="1" fill="none" fillRule="evenodd">
+                          <g transform="translate(-258.000000, -933.000000)" fill="#000000">
+                            <path d="M269,944 C269.001,943.445 268.555,942.999 268,943 C267.445,943.001 267.001,943.445 267,944 L267,951 C267,951.555 267.445,952.001 268,952 L275,952 C275.555,951.999 275.999,951.556 276,951 C276.001,950.444 275.555,949.999 275,950 L270.509,950 L285.293,935.217 C285.684,934.826 285.684,934.192 285.293,933.802 C284.902,933.412 284.269,933.412 283.879,933.802 L269,948.681 L269,944 L269,944 Z M284,946 L284,957 C284,958.087 283.086,959 282,959 L261.935,959.033 C260.848,959.033 259.967,958.152 259.967,957.065 L260,937 C260,935.913 260.914,935 262,935 L273,935 L273,933 L262,933 C259.827,933 258,935.221 258,937.394 L258,957.065 C258,959.238 259.762,961 261.935,961 L281.606,961 C283.779,961 286,959.173 286,957 L286,946 L284,946 L284,946 Z"></path>
+                          </g>
+                        </g>
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+
+                {/* 2. Penanggung Jawab & Hubungan (sebaris) */}
+                <div style={{ display: 'flex', gap: 8 }}>
+                  {/* Penanggung Jawab */}
+                  <div style={{ flex: 1 }}>
+                    <label style={{ display: 'block', fontSize: 11, marginBottom: 4, color: '#374151', fontWeight: 500 }}>
+                      Penanggung Jawab :
+                    </label>
+                    <input
+                      type="text"
+                      value={pJawab}
+                      onChange={(e) => setPJawab(e.target.value)}
+                      placeholder="Nama penanggung jawab"
+                      style={{
+                        width: '100%',
+                        padding: '8px 10px',
+                        borderRadius: 0,
+                        border: '1px solid #d1d5db',
+                        fontSize: 13,
+                        outline: 'none',
+                        boxSizing: 'border-box'
+                      }}
+                    />
+                  </div>
+
+                  {/* Hubungan */}
+                  <div style={{ flex: 1 }}>
+                    <label style={{ display: 'block', fontSize: 11, marginBottom: 4, color: '#374151', fontWeight: 500 }}>
+                      Hubungan :
+                    </label>
+                    <input
+                      type="text"
+                      value={hubunganPj}
+                      onChange={(e) => setHubunganPj(e.target.value)}
+                      placeholder="Hubungan"
+                      style={{
+                        width: '100%',
+                        padding: '8px 10px',
+                        borderRadius: 0,
+                        border: '1px solid #d1d5db',
+                        fontSize: 13,
+                        outline: 'none',
+                        boxSizing: 'border-box'
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {/* 3. Alamat P.J. & Status (sebaris) */}
+                <div style={{ display: 'flex', gap: 8 }}>
+                  {/* Alamat P.J. */}
+                  <div style={{ flex: 1 }}>
+                    <label style={{ display: 'block', fontSize: 11, marginBottom: 4, color: '#374151', fontWeight: 500 }}>
+                      Alamat P.J. :
+                    </label>
+                    <input
+                      type="text"
+                      value={almtPj}
+                      onChange={(e) => setAlmtPj(e.target.value)}
+                      placeholder="Alamat penanggung jawab"
+                      style={{
+                        width: '100%',
+                        padding: '8px 10px',
+                        borderRadius: 0,
+                        border: '1px solid #d1d5db',
+                        fontSize: 13,
+                        outline: 'none',
+                        boxSizing: 'border-box'
+                      }}
+                    />
+                  </div>
+
+                  {/* Status */}
+                  <div style={{ flex: 1 }}>
+                    <label style={{ display: 'block', fontSize: 11, marginBottom: 4, color: '#374151', fontWeight: 500 }}>
+                      Status :
+                    </label>
+                    <input
+                      type="text"
+                      value={statusDaftar}
+                      onChange={(e) => setStatusDaftar(e.target.value)}
+                      placeholder="Status"
+                      style={{
+                        width: '100%',
+                        padding: '8px 10px',
+                        borderRadius: 0,
+                        border: '1px solid #d1d5db',
+                        fontSize: 13,
+                        outline: 'none',
+                        boxSizing: 'border-box'
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {/* 4. Jenis Bayar & No. Ka (sebaris) */}
+                <div style={{ display: 'flex', gap: 8 }}>
+                  {/* Jenis Bayar */}
+                  <div style={{ flex: 1 }}>
+                    <label style={{ display: 'block', fontSize: 11, marginBottom: 4, color: '#374151', fontWeight: 500 }}>
+                      Jenis Bayar :
+                    </label>
+                    <div style={{ position: 'relative' }}>
+                      <select
+                        value={kdPj}
+                        onChange={(e) => {
+                          setKdPj(e.target.value);
+                          setNmPj(penjab.find(p => p.kd_pj === e.target.value)?.nm_pj || '');
+                        }}
+                        style={{
+                          width: '100%',
+                          padding: '8px 30px 8px 10px',
+                          borderRadius: 0,
+                          border: '1px solid #d1d5db',
+                          fontSize: 13,
+                          outline: 'none',
+                          background: '#fff',
+                          color: '#111827',
+                          boxSizing: 'border-box',
+                          appearance: 'none',
+                          WebkitAppearance: 'none',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        {penjab.length === 0 && <option value="">Memuat...</option>}
+                        {penjab.map(p => <option key={p.kd_pj} value={p.kd_pj}>{p.nm_pj}</option>)}
+                      </select>
+                      <StepperIcon />
+                    </div>
+                  </div>
+
+                  {/* No. Ka */}
+                  <div style={{ flex: 1 }}>
+                    <label style={{ display: 'block', fontSize: 11, marginBottom: 4, color: '#374151', fontWeight: 500 }}>
+                      No. Ka :
+                    </label>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <input
+                        type="text"
+                        value={noKartu}
+                        onChange={(e) => setNoKartu(e.target.value)}
+                        onBlur={() => fetchPatientByNoKartu(noKartu.trim())}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            fetchPatientByNoKartu(noKartu.trim());
+                          }
+                        }}
+                        placeholder="Nomor kartu"
+                        style={{
+                          flex: 1,
+                          padding: '8px 10px',
+                          borderRadius: 0,
+                          border: '1px solid #d1d5db',
+                          fontSize: 13,
+                          outline: 'none'
+                        }}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* 8. Asal Rujukan */}
+                <div>
+                  <label style={{ display: 'block', fontSize: 11, marginBottom: 4, color: '#374151', fontWeight: 500 }}>
+                    Asal Rujukan :
+                  </label>
+                  <div style={{ position: 'relative' }}>
+                    <input
+                      type="text"
+                      value={asalRujukan}
+                      onChange={(e) => setAsalRujukan(e.target.value)}
+                      placeholder="Asal rujukan pasien"
+                      style={{
+                        width: '100%',
+                        boxSizing: 'border-box',
+                        padding: '8px 30px 8px 10px',
+                        borderRadius: 0,
+                        border: '1px solid #d1d5db',
+                        fontSize: 13,
+                        outline: 'none'
+                      }}
+                    />
+                    <StepperIcon />
+                  </div>
+                </div>
+              </div>
             </div>
 
           </form>
         </div>
 
-        {/* Footer — sticky, di luar area scroll body */}
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, padding: 16, borderTop: '1px solid #e5e7eb', flexShrink: 0 }}>
+        {/* Footer — tombol rata kanan (gaya modal Template Catatan) */}
+        <div style={{ padding: '12px 16px', borderTop: '1px solid #e5e7eb', display: 'flex', justifyContent: 'flex-end', gap: 8, flexShrink: 0 }}>
+          <button
+            type="button"
+            onClick={onClose}
+            style={{ padding: '8px 14px', borderRadius: 0, border: '1px solid #d1d5db', background: '#fff', color: '#374151', cursor: 'pointer', fontSize: 12, fontWeight: 400 }}
+          >
+            Batal
+          </button>
           <button
             type="submit"
             form="form-registrasi"
             disabled={saving}
-            style={{ flex: 1, padding: '12px 16px', borderRadius: 2, border: 'none', background: saving ? '#9ca3af' : '#1AB1E5', color: '#ffffff', cursor: saving ? 'default' : 'pointer', fontSize: 14, fontWeight: 400 }}
+            style={{ padding: '8px 14px', borderRadius: 0, border: '1px solid #04C99E', background: '#04C99E', color: '#ffffff', cursor: saving ? 'default' : 'pointer', fontSize: 12, fontWeight: 400, opacity: saving ? 0.7 : 1 }}
           >
             {saving ? 'Menyimpan...' : 'Simpan'}
           </button>

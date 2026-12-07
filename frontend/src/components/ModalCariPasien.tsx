@@ -1,6 +1,7 @@
 import React from 'react';
 import Swal from 'sweetalert2';
 import { localDateStr } from '../utils/date';
+import { TextareaSaran } from './TextareaSaran';
 
 type Pasien = {
   no_rkm_medis: string;
@@ -37,6 +38,112 @@ interface ModalCariPasienProps {
   onSelect: (pasien: Pasien) => void;
 }
 
+// Isian awal wilayah Alamat Pasien & Alamat P.J. utk pasien BARU — lokasi RS (Kab. Pidie,
+// Aceh), supaya petugas tidak mengetik ulang; tetap bisa diubah. Saat
+// mengedit pasien lama TIDAK dipakai (alamat lama tidak ditimpa).
+const DEFAULT_KABUPATEN = 'PIDIE';
+const DEFAULT_PROPINSI = 'ACEH';
+
+// esc — escape nilai (dari web servis luar / input) sebelum masuk HTML popup.
+const esc = (v: unknown) => String(v ?? '-').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] as string));
+
+// ── Wilayah berjenjang ────────────────────────────────────────────────────
+type RefWilayah = { kode: string; nama: string };
+const ambilRef = (induk: string): Promise<RefWilayah[]> =>
+  fetch(`/api/wilayah/ref?induk=${encodeURIComponent(induk)}`)
+    .then((r) => (r.ok ? r.json() : { list: [] }))
+    .then((d) => (Array.isArray(d.list) ? d.list : []))
+    .catch(() => []);
+const cariKode = (list: RefWilayah[], nama: string) =>
+  list.find((x) => x.nama === nama.trim().toUpperCase())?.kode || '';
+
+// useWilayahBerjenjang — pilihan wilayah BERJENJANG dari referensi resmi Kemendagri (tabel
+// erm_wilayah, backend wilayah_kemendagri_handler.go): Propinsi →
+// Kabupaten/Kota → Kecamatan → Kelurahan/Desa, dicocokkan berdasarkan NAMA
+// yg terisi. Bila nama tak ditemukan di data resmi, Kecamatan/Kelurahan
+// memakai cadangan dari riwayat pasien RS (wilayah_saran_handler.go).
+// Semua kolom tetap bisa diketik bebas.
+function useWilayahBerjenjang(aktif: boolean, propinsi: string, kabupaten: string, kecamatan: string, kelurahan = '') {
+  const [refProp, setRefProp] = React.useState<RefWilayah[]>([]);
+  const [refKab, setRefKab] = React.useState<RefWilayah[]>([]);
+  const [refKec, setRefKec] = React.useState<RefWilayah[]>([]);
+  const [refKel, setRefKel] = React.useState<RefWilayah[]>([]);
+  const kodeProp = cariKode(refProp, propinsi);
+  const kodeKab = cariKode(refKab, kabupaten);
+  const kodeKec = cariKode(refKec, kecamatan);
+
+  React.useEffect(() => {
+    if (!aktif || refProp.length) return;
+    ambilRef('').then(setRefProp);
+  }, [aktif, refProp.length]);
+  React.useEffect(() => {
+    if (!kodeProp) { setRefKab([]); return; }
+    let batal = false;
+    ambilRef(kodeProp).then((l) => { if (!batal) setRefKab(l); });
+    return () => { batal = true; };
+  }, [kodeProp]);
+  React.useEffect(() => {
+    if (!kodeKab) { setRefKec([]); return; }
+    let batal = false;
+    ambilRef(kodeKab).then((l) => { if (!batal) setRefKec(l); });
+    return () => { batal = true; };
+  }, [kodeKab]);
+  React.useEffect(() => {
+    if (!kodeKec) { setRefKel([]); return; }
+    let batal = false;
+    ambilRef(kodeKec).then((l) => { if (!batal) setRefKel(l); });
+    return () => { batal = true; };
+  }, [kodeKec]);
+
+  // Cadangan riwayat pasien — hanya dipakai bila wilayah induk tidak
+  // ditemukan di data resmi (mis. nama kabupaten lama/berbeda ejaan).
+  const [riwayatKec, setRiwayatKec] = React.useState<string[]>([]);
+  const [riwayatKel, setRiwayatKel] = React.useState<string[]>([]);
+  React.useEffect(() => {
+    const kab = kabupaten.trim();
+    if (!kab || kodeKab) { setRiwayatKec([]); return; }
+    let batal = false;
+    const t = setTimeout(() => {
+      fetch(`/api/wilayah/kecamatan?kabupaten=${encodeURIComponent(kab)}&propinsi=${encodeURIComponent(propinsi.trim())}`)
+        .then((r) => (r.ok ? r.json() : { list: [] }))
+        .then((d) => { if (!batal) setRiwayatKec(Array.isArray(d.list) ? d.list : []); })
+        .catch(() => { if (!batal) setRiwayatKec([]); });
+    }, 300);
+    return () => { batal = true; clearTimeout(t); };
+  }, [kabupaten, propinsi, kodeKab]);
+  React.useEffect(() => {
+    const kec = kecamatan.trim();
+    if (!kec || kodeKec) { setRiwayatKel([]); return; }
+    let batal = false;
+    const t = setTimeout(() => {
+      fetch(`/api/wilayah/kelurahan?kecamatan=${encodeURIComponent(kec)}&kabupaten=${encodeURIComponent(kabupaten.trim())}`)
+        .then((r) => (r.ok ? r.json() : { list: [] }))
+        .then((d) => { if (!batal) setRiwayatKel(Array.isArray(d.list) ? d.list : []); })
+        .catch(() => { if (!batal) setRiwayatKel([]); });
+    }, 300);
+    return () => { batal = true; clearTimeout(t); };
+  }, [kecamatan, kabupaten, kodeKec]);
+
+  const saranPropinsi = refProp.map((x) => x.nama);
+  const saranKabupaten = refKab.map((x) => x.nama);
+  const saranKecamatan = kodeKab ? refKec.map((x) => x.nama) : riwayatKec;
+  const saranKelurahan = kodeKec ? refKel.map((x) => x.nama) : riwayatKel;
+  // Kode Kemendagri wilayah terpilih (kosong bila nama tak ada di data resmi).
+  const kode = { prop: kodeProp, kab: kodeKab, kec: kodeKec, desa: cariKode(refKel, kelurahan) };
+  return { saranPropinsi, saranKabupaten, saranKecamatan, saranKelurahan, kode };
+}
+
+// StepperIcon — pengganti panah dropdown native pada <select> (tosca),
+// sama dgn StepperIcon di ModalRegistrasi.tsx.
+const StepperIcon: React.FC = () => (
+  <div style={{ position: 'absolute', right: 6, top: '50%', transform: 'translateY(-50%)', width: 18, height: 18, borderRadius: 2, background: '#04C99E', display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
+    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+      <polyline points="17 8.5 12 3.5 7 8.5"></polyline>
+      <polyline points="7 15.5 12 20.5 17 15.5"></polyline>
+    </svg>
+  </div>
+);
+
 export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClose, onSelect }) => {
   // Tab state
   const [activeTab, setActiveTab] = React.useState<'input' | 'data'>('input');
@@ -53,6 +160,19 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
   // Input Pasien form states
   const [noRkmMedis, setNoRkmMedis] = React.useState<string>('');
   const [autoNoRM, setAutoNoRM] = React.useState<boolean>(true);
+  // No. RM berikutnya ditampilkan LANGSUNG (spt Khanza desktop), bukan
+  // "Auto generate" — GET /api/pasien/no-rm-berikutnya (set_no_rkm_medis+1).
+  // rmRefresh dinaikkan tombol "Baru" supaya nomor diambil ulang.
+  const [rmRefresh, setRmRefresh] = React.useState(0);
+  React.useEffect(() => {
+    if (!isOpen || !autoNoRM) return;
+    let batal = false;
+    fetch('/api/pasien/no-rm-berikutnya')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (!batal && d?.no_rkm_medis) setNoRkmMedis(d.no_rkm_medis); })
+      .catch(() => { /* tetap kosong → placeholder "Auto generate" */ });
+    return () => { batal = true; };
+  }, [isOpen, autoNoRM, rmRefresh]);
   const [nmPasien, setNmPasien] = React.useState<string>('');
   const [jk, setJk] = React.useState<string>('');
   const [golDarah, setGolDarah] = React.useState<string>('-');
@@ -80,15 +200,225 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
   const [alamatPasien, setAlamatPasien] = React.useState<string>('');
   const [kelurahan, setKelurahan] = React.useState<string>('');
   const [kecamatan, setKecamatan] = React.useState<string>('');
-  const [kabupaten, setKabupaten] = React.useState<string>('');
-  const [propinsi, setPropinsi] = React.useState<string>('');
+  const [kabupaten, setKabupaten] = React.useState<string>(DEFAULT_KABUPATEN);
+  const [propinsi, setPropinsi] = React.useState<string>(DEFAULT_PROPINSI);
   const [alamatPJ, setAlamatPJ] = React.useState<string>('');
   const [kelurahanPJ, setKelurahanPJ] = React.useState<string>('');
   const [kecamatanPJ, setKecamatanPJ] = React.useState<string>('');
-  const [kabupatenPJ, setKabupatenPJ] = React.useState<string>('');
-  const [propinsiPJ, setPropinsiPJ] = React.useState<string>('');
+  const [kabupatenPJ, setKabupatenPJ] = React.useState<string>(DEFAULT_KABUPATEN);
+  const [propinsiPJ, setPropinsiPJ] = React.useState<string>(DEFAULT_PROPINSI);
   const [instansiPasien, setInstansiPasien] = React.useState<string>('');
   const [nipNRP, setNipNRP] = React.useState<string>('');
+  const [savingPasien, setSavingPasien] = React.useState(false);
+  // No. RM pasien yg sedang DIEDIT (null = input pasien baru). Simpan →
+  // PUT /api/pendaftaran/pasien/:no_rkm_medis (data lama diperbarui).
+  const [modeEdit, setModeEdit] = React.useState<string | null>(null);
+  // ☑ Alamat P.J. sama dgn alamat pasien — disalin & ikut berubah.
+  const [samaAlamat, setSamaAlamat] = React.useState(false);
+  React.useEffect(() => {
+    if (!samaAlamat) return;
+    setAlamatPJ(alamatPasien); setKelurahanPJ(kelurahan); setKecamatanPJ(kecamatan);
+    setKabupatenPJ(kabupaten); setPropinsiPJ(propinsi);
+  }, [samaAlamat, alamatPasien, kelurahan, kecamatan, kabupaten, propinsi]);
+  // Png. Jawab DIRI SENDIRI → Nama & Pekerjaan P.J. = data pasien sendiri.
+  React.useEffect(() => {
+    if (pngJawab !== 'DIRI SENDIRI') return;
+    setNamaPJ(nmPasien.toUpperCase());
+    setPekerjaanPJ(pekerjaan);
+  }, [pngJawab, nmPasien, pekerjaan]);
+
+  // Pilihan wilayah berjenjang (Kemendagri) — Alamat Pasien & Alamat P.J.
+  const wilayahPasien = useWilayahBerjenjang(isOpen, propinsi, kabupaten, kecamatan, kelurahan);
+  const wilayahPJ = useWilayahBerjenjang(isOpen, propinsiPJ, kabupatenPJ, kecamatanPJ);
+  const [cekLoading, setCekLoading] = React.useState<string | null>(null);
+
+  // ── Cek data pasien via web servis (tombol kolom kanan form) ──────────
+  // Hasil mengisi/menimpa kolom form yg datanya tersedia di respons.
+  const swalInfo = (icon: 'success' | 'warning' | 'error' | 'info', title: string, html: string) =>
+    Swal.fire({ icon, title, html, confirmButtonColor: '#04C99E' });
+
+  const cekBpjs = async (mode: 'nik' | 'nokartu') => {
+    const id = (mode === 'nik' ? noKTP : noPeserta).trim();
+    if (!id) {
+      swalInfo('warning', 'Peringatan', mode === 'nik' ? 'Isi kolom <b>No.KTP/SIM</b> (NIK) terlebih dahulu' : 'Isi kolom <b>No.Peserta</b> (No. Kartu BPJS) terlebih dahulu');
+      return;
+    }
+    setCekLoading(mode === 'nik' ? 'bpjs-nik' : 'bpjs-kartu');
+    try {
+      // BPJS mensyaratkan tgl SEP; utk cek kepesertaan dipakai hari ini
+      // (sama dgn Bridging > Peserta, BpjsPeserta.tsx).
+      const res = await fetch(`/api/bridging/peserta/${mode}/${encodeURIComponent(id)}?tgl_sep=${localDateStr()}`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Pencarian peserta BPJS gagal');
+      const ps = data?.peserta?.peserta ?? data?.peserta ?? {};
+      if (!ps?.nama) throw new Error('Data peserta tidak ditemukan');
+      setNmPasien(String(ps.nama).toUpperCase());
+      if (ps.sex === 'L' || ps.sex === 'P') setJk(ps.sex);
+      if (ps.tglLahir) setTglLahir(String(ps.tglLahir).slice(0, 10));
+      if (ps.nik) setNoKTP(ps.nik);
+      if (ps.noKartu) setNoPeserta(ps.noKartu);
+      if (ps.mr?.noTelepon) setNoTelp(ps.mr.noTelepon);
+
+      // Cara bayar → BPJS (kode dari master penjab RS, mis. "BPJ").
+      try {
+        const pj: { kd_pj: string; nm_pj: string }[] = await (await fetch('/api/pendaftaran/penjab')).json();
+        const bpjs = Array.isArray(pj) ? pj.find((x) => /BPJS/i.test(x.nm_pj)) : undefined;
+        if (bpjs) { setAskes(bpjs.kd_pj); setAsuransi(bpjs.nm_pj); }
+      } catch { /* cara bayar tetap apa adanya */ }
+
+      // Cek pasien GANDA — No. Kartu/NIK yg sama sudah punya No. RM di RS?
+      const ganda: { no_rkm_medis: string; nm_pasien: string }[] = [];
+      for (const kunci of [ps.noKartu, ps.nik].filter(Boolean) as string[]) {
+        try {
+          const list = await (await fetch(`/api/pendaftaran/pasien/list?search=${encodeURIComponent(kunci)}&limit=20`)).json();
+          (Array.isArray(list) ? list : []).forEach((x: { no_rkm_medis: string; nm_pasien: string; no_peserta?: string; no_ktp?: string }) => {
+            const cocok = (ps.noKartu && x.no_peserta === ps.noKartu) || (ps.nik && x.no_ktp === ps.nik);
+            if (cocok && !ganda.some((g) => g.no_rkm_medis === x.no_rkm_medis)) ganda.push(x);
+          });
+        } catch { /* lewati */ }
+      }
+      const htmlGanda = ganda.length
+        ? `<div style="margin-top:10px;padding:8px 10px;background:#fef3c7;border:1px solid #f59e0b;color:#92400e;font-size:12.5px;text-align:left">
+             ⚠ Pasien dgn No. Kartu/NIK ini <b>sudah terdaftar</b>: ${ganda.map((g) => `<b>${esc(g.no_rkm_medis)}</b> – ${esc(g.nm_pasien)}`).join(', ')}.<br/>
+             Gunakan No. RM tsb (tab Data Pasien) — jangan buat pasien baru.
+           </div>`
+        : '';
+
+      swalInfo(ganda.length ? 'warning' : 'success', ganda.length ? 'Peserta BPJS sudah terdaftar di RS' : 'Data peserta BPJS ditemukan',
+        `<div style="text-align:left;font-size:13px;line-height:1.7">
+          <b>${esc(ps.nama)}</b><br/>
+          No. Kartu: ${esc(ps.noKartu || '-')} · NIK: ${esc(ps.nik || '-')}<br/>
+          Status: ${esc(ps.statusPeserta?.keterangan || '-')}<br/>
+          Jenis: ${esc(ps.jenisPeserta?.keterangan || '-')} · Kelas: ${esc(ps.hakKelas?.keterangan || '-')}
+          ${ps.mr?.noMR ? `<br/>No. RM di BPJS: ${esc(ps.mr.noMR)}` : ''}
+          <div style="margin-top:6px;color:#6b7280;font-size:12px">Alamat tidak tersedia dari web servis BPJS — isi manual.</div>
+        </div>${htmlGanda}`);
+    } catch (err) {
+      swalInfo('error', 'Gagal', err instanceof Error ? err.message : 'Pencarian peserta BPJS gagal');
+    } finally {
+      setCekLoading(null);
+    }
+  };
+
+  const cekSatuSehat = async () => {
+    const nik = noKTP.trim();
+    if (!nik) { swalInfo('warning', 'Peringatan', 'Isi kolom <b>No.KTP/SIM</b> (NIK) terlebih dahulu'); return; }
+    setCekLoading('satusehat');
+    try {
+      const res = await fetch(`/api/satu-sehat/patient?nik=${encodeURIComponent(nik)}`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Pencarian Satu Sehat gagal');
+      const pt = data?.entry?.[0]?.resource;
+      if (!pt) throw new Error('Pasien dgn NIK tsb tidak ditemukan di Satu Sehat');
+      const nama = pt.name?.[0]?.text || [pt.name?.[0]?.given?.join(' '), pt.name?.[0]?.family].filter(Boolean).join(' ');
+      if (nama) setNmPasien(String(nama).toUpperCase());
+      if (pt.gender === 'male') setJk('L');
+      if (pt.gender === 'female') setJk('P');
+      if (pt.birthDate) setTglLahir(String(pt.birthDate).slice(0, 10));
+      swalInfo('success', 'Data Satu Sehat ditemukan',
+        `<div style="text-align:left;font-size:13px;line-height:1.7">
+          <b>${esc(nama || '-')}</b><br/>
+          ID Satu Sehat (IHS): ${esc(pt.id || '-')}<br/>
+          Tgl. Lahir: ${esc(pt.birthDate || '-')} · J.K.: ${pt.gender === 'male' ? 'L' : pt.gender === 'female' ? 'P' : '-'}
+        </div>`);
+    } catch (err) {
+      swalInfo('error', 'Gagal', err instanceof Error ? err.message : 'Pencarian Satu Sehat gagal');
+    } finally {
+      setCekLoading(null);
+    }
+  };
+
+  const cekDukcapil = (jakarta: boolean) =>
+    swalInfo('info', 'Belum tersedia', `Integrasi web servis DUKCAPIL${jakarta ? ' Jakarta' : ''} belum dikonfigurasi di ERMApp.`);
+
+  // Simpan PASIEN BARU — POST /api/pendaftaran/pasien (backend
+  // pasien_simpan_handler.go, pola Khanza DlgPasien). Setelah tersimpan,
+  // pasien langsung dipilih (onSelect) spt klik ganda di tab Data Pasien,
+  // supaya bisa langsung dipakai di form Pendaftaran.
+  const handleSimpanPasien = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!nmPasien.trim()) { Swal.fire({ icon: 'warning', title: 'Peringatan', text: 'Nama Pasien wajib diisi', confirmButtonColor: '#04C99E' }); return; }
+    if (!jk) { Swal.fire({ icon: 'warning', title: 'Peringatan', text: 'J.K. (jenis kelamin) wajib dipilih', confirmButtonColor: '#04C99E' }); return; }
+    if (!tglLahir) { Swal.fire({ icon: 'warning', title: 'Peringatan', text: 'Tanggal Lahir wajib diisi', confirmButtonColor: '#04C99E' }); return; }
+    if (!modeEdit && !autoNoRM && !noRkmMedis.trim()) { Swal.fire({ icon: 'warning', title: 'Peringatan', text: 'No. Rekam Medis wajib diisi (atau centang Auto)', confirmButtonColor: '#04C99E' }); return; }
+    const nik = noKTP.trim();
+    if (nik && nik !== '-' && !/^\d{16}$/.test(nik)) {
+      Swal.fire({ icon: 'warning', title: 'Peringatan', text: `NIK harus 16 digit angka (sekarang ${nik.length} karakter)`, confirmButtonColor: '#04C99E' });
+      return;
+    }
+
+    // Cek pasien GANDA (NIK / No. Peserta sama, No. RM lain) sebelum simpan.
+    const kunci = [nik, noPeserta.trim()].filter((k) => k && k !== '-');
+    const ganda: { no_rkm_medis: string; nm_pasien: string }[] = [];
+    for (const k of kunci) {
+      try {
+        const list = await (await fetch(`/api/pendaftaran/pasien/list?search=${encodeURIComponent(k)}&limit=20`)).json();
+        (Array.isArray(list) ? list : []).forEach((x: { no_rkm_medis: string; nm_pasien: string; no_ktp?: string; no_peserta?: string }) => {
+          const cocok = (nik && x.no_ktp === nik) || (noPeserta.trim() && x.no_peserta === noPeserta.trim());
+          if (cocok && x.no_rkm_medis !== modeEdit && !ganda.some((g) => g.no_rkm_medis === x.no_rkm_medis)) ganda.push(x);
+        });
+      } catch { /* lewati */ }
+    }
+    if (ganda.length) {
+      const lanjut = await Swal.fire({
+        icon: 'warning',
+        title: 'Kemungkinan pasien ganda',
+        html: `NIK / No. Peserta yang sama sudah dipakai:<br/>${ganda.map((g) => `<b>${esc(g.no_rkm_medis)}</b> – ${esc(g.nm_pasien)}`).join('<br/>')}<br/><br/>Tetap simpan?`,
+        showCancelButton: true,
+        confirmButtonText: 'Tetap simpan',
+        cancelButtonText: 'Batal',
+        confirmButtonColor: '#04C99E',
+        cancelButtonColor: '#6b7280',
+      });
+      if (!lanjut.isConfirmed) return;
+    }
+
+    setSavingPasien(true);
+    try {
+      const res = await fetch(modeEdit ? `/api/pendaftaran/pasien/${encodeURIComponent(modeEdit)}` : '/api/pendaftaran/pasien', {
+        method: modeEdit ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          no_rkm_medis: noRkmMedis, auto: autoNoRM,
+          nm_pasien: nmPasien, no_ktp: noKTP, jk, tmp_lahir: tmpLahir, tgl_lahir: tglLahir,
+          nm_ibu: namaIbu, alamat: alamatPasien, gol_darah: golDarah, pekerjaan,
+          stts_nikah: sttsNikah, agama, tgl_daftar: pertamaDaftar, no_tlp: noTelp,
+          pnd: pendidikan, keluarga: pngJawab, namakeluarga: namaPJ,
+          kd_pj: askes, nama_pj: asuransi, no_peserta: noPeserta,
+          kelurahan, kecamatan, kabupaten, propinsi,
+          pekerjaanpj: pekerjaanPJ, alamatpj: alamatPJ, kelurahanpj: kelurahanPJ,
+          kecamatanpj: kecamatanPJ, kabupatenpj: kabupatenPJ, propinsipj: propinsiPJ,
+          perusahaan_pasien: instansiPasien, suku_bangsa: sukuBangsa,
+          bahasa_pasien: bahasaDipakai, cacat_fisik: cacatFisik, email, nip: nipNRP,
+          kode_wilayah: wilayahPasien.kode,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Gagal menyimpan pasien');
+
+      await Swal.fire({ icon: 'success', title: modeEdit ? 'Data pasien diperbarui' : 'Pasien tersimpan', html: `No. Rekam Medis: <b>${esc(data.no_rkm_medis)}</b>`, confirmButtonColor: '#04C99E' });
+      setModeEdit(null);
+      onSelect({
+        no_rkm_medis: data.no_rkm_medis,
+        nm_pasien: nmPasien.toUpperCase(),
+        jk,
+        alamat: alamatPasien || '-',
+        tgl_lahir: tglLahir,
+        no_ktp: noKTP,
+        umur: data.umur,
+        keluarga: pngJawab,
+        namakeluarga: namaPJ,
+        alamatpj: alamatPJ,
+        no_peserta: noPeserta,
+        status: 'Baru',
+      });
+      onClose();
+    } catch (err) {
+      Swal.fire({ icon: 'error', title: 'Gagal', text: err instanceof Error ? err.message : 'Gagal menyimpan pasien', confirmButtonColor: '#04C99E' });
+    } finally {
+      setSavingPasien(false);
+    }
+  };
 
   // Fetch pasien from API (for Data Pasien tab)
   const fetchPasien = React.useCallback(async () => {
@@ -203,77 +533,76 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
 
   if (!isOpen) return null;
 
+  // Tampil HALAMAN PENUH (bukan modal mengambang) — bar atas tosca setinggi
+  // navbar aplikasi (56px) berisi judul + tombol Kembali, isi mengisi
+  // seluruh layar. Klik di luar tidak menutup (bukan modal lagi).
   return (
     <div
       style={{
         position: 'fixed',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        background: 'rgba(0, 0, 0, 0.5)',
+        inset: 0,
+        background: '#F9FAFB',
         display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
+        flexDirection: 'column',
         zIndex: 10000
       }}
-      onClick={onClose}
     >
       <div
         style={{
-          background: '#F3F4F6',
-          borderRadius: 20,
-          padding: '35px 8px 8px 8px',
+          background: '#F9FAFB',
+          borderRadius: 0,
+          padding: '72px 16px 16px 16px',
           position: 'relative',
-          width: '95%',
-          maxWidth: 1400,
-          maxHeight: '90vh',
+          width: '100%',
+          height: '100%',
+          boxSizing: 'border-box',
           display: 'flex',
           flexDirection: 'column'
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header Title */}
+        {/* Bar atas — gaya navbar aplikasi */}
         <div style={{
           position: 'absolute',
           top: 0,
           left: 0,
           right: 0,
-          padding: '12px 20px',
-          color: '#000000',
-          fontSize: 13,
-          fontWeight: 400,
+          height: 56,
+          padding: '0 24px',
+          background: '#04C99E',
+          color: '#ffffff',
           display: 'flex',
           justifyContent: 'space-between',
-          alignItems: 'center'
+          alignItems: 'center',
+          boxShadow: '0 2px 8px rgba(4, 181, 142, 0.2)'
         }}>
-          <span>Data Pasien</span>
+          <span style={{ fontSize: 15, fontWeight: 600 }}>Data Pasien</span>
           <button
             type="button"
             onClick={onClose}
             style={{
-              background: 'none',
-              border: 'none',
-              fontSize: 20,
-              cursor: 'pointer',
-              color: '#6b7280',
-              padding: 0,
-              width: 24,
-              height: 24,
               display: 'flex',
               alignItems: 'center',
-              justifyContent: 'center'
+              gap: 6,
+              padding: '7px 14px',
+              borderRadius: 6,
+              border: '1px solid rgba(255,255,255,0.7)',
+              background: '#04B58E',
+              color: '#ffffff',
+              cursor: 'pointer',
+              fontSize: 13
             }}
           >
-            ×
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5" /><path d="m12 19-7-7 7-7" /></svg>
+            Kembali
           </button>
         </div>
 
         {/* White Card Content */}
         <div style={{
           background: '#ffffff',
-          borderRadius: 16,
-          border: '1px solid #d1d5db',
+          borderRadius: 12,
+          border: '1px solid #e5e7eb',
           padding: '16px',
           display: 'flex',
           flexDirection: 'column',
@@ -340,9 +669,30 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
 
           {activeTab === 'input' ? (
             // INPUT PASIEN TAB
-            <div style={{ flex: 1, overflowY: 'auto', padding: '8px' }}>
-              <form>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
+            <div className="form-input-pasien" style={{ flex: 1, overflowY: 'auto', padding: '8px' }}>
+              {/* Kolom aktif (fokus) bertema tosca — menimpa aturan fokus
+                  global App.css (cyan) KHUSUS form ini; selektor lebih
+                  spesifik + !important supaya menang. Centang ikut tosca. */}
+              <style>{`
+                .form-input-pasien input:focus,
+                .form-input-pasien select:focus,
+                .form-input-pasien textarea:focus {
+                  outline: none;
+                  border-color: #04C99E !important;
+                  box-shadow: 0 0 0 3px rgba(4, 201, 158, 0.18) !important;
+                }
+                .form-input-pasien input[type="checkbox"] { accent-color: #04C99E; }
+              `}</style>
+              {modeEdit && (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '8px 12px', marginBottom: 12, background: '#fef3c7', border: '1px solid #f59e0b', color: '#92400e', fontSize: 12 }}>
+                  <span>Mode Edit — memperbarui data pasien <b>{modeEdit}</b>. No. Rekam Medis tidak dapat diubah.</span>
+                  <span style={{ color: '#6b7280' }}>Tekan <b>Baru</b> untuk input pasien baru.</span>
+                </div>
+              )}
+              <form onSubmit={handleSimpanPasien}>
+                {/* Kolom kiri & kanan form + kolom ke-3 (kanan) tombol cek web
+                    servis, selebar teks tombol terpanjang (sebaris). */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr) max-content', gap: '20px' }}>
                   {/* KOLOM KIRI */}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                     {/* No. Rekam Medis */}
@@ -352,23 +702,25 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                         type="text"
                         value={noRkmMedis}
                         onChange={(e) => setNoRkmMedis(e.target.value)}
-                        disabled={autoNoRM}
+                        disabled={autoNoRM || !!modeEdit}
                         placeholder="Auto generate"
                         style={{
                           flex: 1,
                           maxWidth: '200px',
                           padding: '6px 10px',
-                          borderRadius: 8,
+                          borderRadius: 2,
                           border: '1px solid #d1d5db',
                           fontSize: 12,
                           outline: 'none',
-                          background: autoNoRM ? '#f9fafb' : '#fff'
+                          background: autoNoRM ? '#f9fafb' : '#fff',
+                          color: '#111827'
                         }}
                       />
                       <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, cursor: 'pointer' }}>
                         <input
                           type="checkbox"
                           checked={autoNoRM}
+                          disabled={!!modeEdit}
                           onChange={(e) => setAutoNoRM(e.target.checked)}
                           style={{ width: 18, height: 18, cursor: 'pointer' }}
                         />
@@ -386,7 +738,7 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                         style={{
                           flex: 1,
                           padding: '6px 10px',
-                          borderRadius: 8,
+                          borderRadius: 2,
                           border: '1px solid #d1d5db',
                           fontSize: 12,
                           outline: 'none'
@@ -397,41 +749,57 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                     {/* J.K. & Gol. Darah */}
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                       <label style={{ fontSize: 12, minWidth: '140px', textAlign: 'right' }}>J.K. :</label>
-                      <select
-                        value={jk}
-                        onChange={(e) => setJk(e.target.value)}
-                        style={{
-                          width: '150px',
-                          padding: '6px 10px',
-                          borderRadius: 8,
-                          border: '1px solid #d1d5db',
-                          fontSize: 12,
-                          outline: 'none'
-                        }}
-                      >
-                        <option value="">-</option>
-                        <option value="L">LAKI-LAKI</option>
-                        <option value="P">PEREMPUAN</option>
-                      </select>
+                      <div style={{ position: 'relative', width: '150px' }}>
+                        <select
+                          value={jk}
+                          onChange={(e) => setJk(e.target.value)}
+                          style={{
+                            padding: '6px 10px',
+                            borderRadius: 2,
+                            border: '1px solid #d1d5db',
+                            fontSize: 12,
+                            outline: 'none',
+                            width: '100%',
+                            appearance: 'none',
+                            WebkitAppearance: 'none',
+                            paddingRight: 30,
+                            background: '#fff',
+                            boxSizing: 'border-box'
+                          }}
+                        >
+                          <option value="">-</option>
+                          <option value="L">LAKI-LAKI</option>
+                          <option value="P">PEREMPUAN</option>
+                        </select>
+                        <StepperIcon />
+                      </div>
                       <label style={{ fontSize: 12, marginLeft: '16px' }}>Gol. Darah :</label>
-                      <select
-                        value={golDarah}
-                        onChange={(e) => setGolDarah(e.target.value)}
-                        style={{
-                          width: '100px',
-                          padding: '6px 10px',
-                          borderRadius: 8,
-                          border: '1px solid #d1d5db',
-                          fontSize: 12,
-                          outline: 'none'
-                        }}
-                      >
-                        <option value="-">-</option>
-                        <option value="A">A</option>
-                        <option value="B">B</option>
-                        <option value="AB">AB</option>
-                        <option value="O">O</option>
-                      </select>
+                      <div style={{ position: 'relative', width: '100px' }}>
+                        <select
+                          value={golDarah}
+                          onChange={(e) => setGolDarah(e.target.value)}
+                          style={{
+                            padding: '6px 10px',
+                            borderRadius: 2,
+                            border: '1px solid #d1d5db',
+                            fontSize: 12,
+                            outline: 'none',
+                            width: '100%',
+                            appearance: 'none',
+                            WebkitAppearance: 'none',
+                            paddingRight: 30,
+                            background: '#fff',
+                            boxSizing: 'border-box'
+                          }}
+                        >
+                          <option value="-">-</option>
+                          <option value="A">A</option>
+                          <option value="B">B</option>
+                          <option value="AB">AB</option>
+                          <option value="O">O</option>
+                        </select>
+                        <StepperIcon />
+                      </div>
                     </div>
 
                     {/* Tmp/Tgl. Lahir */}
@@ -445,7 +813,7 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                         style={{
                           flex: 1,
                           padding: '6px 10px',
-                          borderRadius: 8,
+                          borderRadius: 2,
                           border: '1px solid #d1d5db',
                           fontSize: 12,
                           outline: 'none'
@@ -458,7 +826,7 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                         style={{
                           width: '150px',
                           padding: '6px 10px',
-                          borderRadius: 8,
+                          borderRadius: 2,
                           border: '1px solid #d1d5db',
                           fontSize: 12,
                           outline: 'none'
@@ -470,13 +838,15 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                       <label style={{ fontSize: 12, minWidth: '140px', textAlign: 'right' }}>Umur :</label>
                       <input
-                        type="number"
+                        type="text"
                         value={age.years}
                         readOnly
                         style={{
-                          width: '50px',
-                          padding: '6px 10px',
-                          borderRadius: 8,
+                          width: '42px',
+                          boxSizing: 'border-box',
+                          textAlign: 'center',
+                          padding: '6px 4px',
+                          borderRadius: 2,
                           border: '1px solid #d1d5db',
                           fontSize: 12,
                           outline: 'none',
@@ -485,13 +855,15 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                       />
                       <span style={{ fontSize: 11 }}>Th</span>
                       <input
-                        type="number"
+                        type="text"
                         value={age.months}
                         readOnly
                         style={{
-                          width: '50px',
-                          padding: '6px 10px',
-                          borderRadius: 8,
+                          width: '42px',
+                          boxSizing: 'border-box',
+                          textAlign: 'center',
+                          padding: '6px 4px',
+                          borderRadius: 2,
                           border: '1px solid #d1d5db',
                           fontSize: 12,
                           outline: 'none',
@@ -500,13 +872,15 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                       />
                       <span style={{ fontSize: 11 }}>Bl</span>
                       <input
-                        type="number"
+                        type="text"
                         value={age.days}
                         readOnly
                         style={{
-                          width: '50px',
-                          padding: '6px 10px',
-                          borderRadius: 8,
+                          width: '42px',
+                          boxSizing: 'border-box',
+                          textAlign: 'center',
+                          padding: '6px 4px',
+                          borderRadius: 2,
                           border: '1px solid #d1d5db',
                           fontSize: 12,
                           outline: 'none',
@@ -514,28 +888,42 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                         }}
                       />
                       <span style={{ fontSize: 11 }}>Hr</span>
-                      <label style={{ fontSize: 12, marginLeft: '8px' }}>Pendidikan :</label>
-                      <select
-                        value={pendidikan}
-                        onChange={(e) => setPendidikan(e.target.value)}
-                        style={{
-                          flex: 1,
-                          padding: '6px 10px',
-                          borderRadius: 8,
-                          border: '1px solid #d1d5db',
-                          fontSize: 12,
-                          outline: 'none'
-                        }}
-                      >
-                        <option value="-">-</option>
-                        <option value="SD">SD</option>
-                        <option value="SMP">SMP</option>
-                        <option value="SMA">SMA</option>
-                        <option value="D3">D3</option>
-                        <option value="S1">S1</option>
-                        <option value="S2">S2</option>
-                        <option value="S3">S3</option>
-                      </select>
+                      <label style={{ fontSize: 12, marginLeft: '8px', whiteSpace: 'nowrap' }}>Pendidikan :</label>
+                      <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
+                        <select
+                          value={pendidikan}
+                          onChange={(e) => setPendidikan(e.target.value)}
+                          style={{
+                            padding: '6px 10px',
+                            borderRadius: 2,
+                            border: '1px solid #d1d5db',
+                            fontSize: 12,
+                            outline: 'none',
+                            width: '100%',
+                            appearance: 'none',
+                            WebkitAppearance: 'none',
+                            paddingRight: 30,
+                            background: '#fff',
+                            boxSizing: 'border-box'
+                          }}
+                        >
+                          <option value="-">-</option>
+                          <option value="TS">TS</option>
+                          <option value="TK">TK</option>
+                          <option value="SD">SD</option>
+                          <option value="SMP">SMP</option>
+                          <option value="SMA">SMA</option>
+                          <option value="SLTA/SEDERAJAT">SLTA/SEDERAJAT</option>
+                          <option value="D1">D1</option>
+                          <option value="D2">D2</option>
+                          <option value="D3">D3</option>
+                          <option value="D4">D4</option>
+                          <option value="S1">S1</option>
+                          <option value="S2">S2</option>
+                          <option value="S3">S3</option>
+                        </select>
+                        <StepperIcon />
+                      </div>
                     </div>
 
                     {/* Nama Ibu */}
@@ -548,7 +936,7 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                         style={{
                           flex: 1,
                           padding: '6px 10px',
-                          borderRadius: 8,
+                          borderRadius: 2,
                           border: '1px solid #d1d5db',
                           fontSize: 12,
                           outline: 'none'
@@ -559,26 +947,35 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                     {/* Png. Jawab */}
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                       <label style={{ fontSize: 12, minWidth: '140px', textAlign: 'right' }}>Png. Jawab :</label>
-                      <select
-                        value={pngJawab}
-                        onChange={(e) => setPngJawab(e.target.value)}
-                        style={{
-                          flex: 1,
-                          padding: '6px 10px',
-                          borderRadius: 8,
-                          border: '1px solid #d1d5db',
-                          fontSize: 12,
-                          outline: 'none'
-                        }}
-                      >
-                        <option value="DIRI SENDIRI">DIRI SENDIRI</option>
-                        <option value="AYAH">AYAH</option>
-                        <option value="IBU">IBU</option>
-                        <option value="SUAMI">SUAMI</option>
-                        <option value="ISTRI">ISTRI</option>
-                        <option value="ANAK">ANAK</option>
-                        <option value="KELUARGA">KELUARGA</option>
-                      </select>
+                      <div style={{ position: 'relative', flex: 1 }}>
+                        <select
+                          value={pngJawab}
+                          onChange={(e) => setPngJawab(e.target.value)}
+                          style={{
+                            padding: '6px 10px',
+                            borderRadius: 2,
+                            border: '1px solid #d1d5db',
+                            fontSize: 12,
+                            outline: 'none',
+                            width: '100%',
+                            appearance: 'none',
+                            WebkitAppearance: 'none',
+                            paddingRight: 30,
+                            background: '#fff',
+                            boxSizing: 'border-box'
+                          }}
+                        >
+                          <option value="DIRI SENDIRI">DIRI SENDIRI</option>
+                          <option value="AYAH">AYAH</option>
+                          <option value="IBU">IBU</option>
+                          <option value="SUAMI">SUAMI</option>
+                          <option value="ISTRI">ISTRI</option>
+                          <option value="ANAK">ANAK</option>
+                          <option value="SAUDARA">SAUDARA</option>
+                          <option value="LAIN-LAIN">LAIN-LAIN</option>
+                        </select>
+                        <StepperIcon />
+                      </div>
                     </div>
 
                     {/* Nama P.J. */}
@@ -591,7 +988,7 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                         style={{
                           flex: 1,
                           padding: '6px 10px',
-                          borderRadius: 8,
+                          borderRadius: 2,
                           border: '1px solid #d1d5db',
                           fontSize: 12,
                           outline: 'none'
@@ -609,7 +1006,7 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                         style={{
                           flex: 1,
                           padding: '6px 10px',
-                          borderRadius: 8,
+                          borderRadius: 2,
                           border: '1px solid #d1d5db',
                           fontSize: 12,
                           outline: 'none'
@@ -627,7 +1024,7 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                         style={{
                           flex: 1,
                           padding: '6px 10px',
-                          borderRadius: 8,
+                          borderRadius: 2,
                           border: '1px solid #d1d5db',
                           fontSize: 12,
                           outline: 'none'
@@ -645,7 +1042,7 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                         style={{
                           flex: 1,
                           padding: '6px 10px',
-                          borderRadius: 8,
+                          borderRadius: 2,
                           border: '1px solid #d1d5db',
                           fontSize: 12,
                           outline: 'none'
@@ -663,7 +1060,7 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                         style={{
                           flex: 1,
                           padding: '6px 10px',
-                          borderRadius: 8,
+                          borderRadius: 2,
                           border: '1px solid #d1d5db',
                           fontSize: 12,
                           outline: 'none'
@@ -677,44 +1074,60 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                     {/* Agama & Stts. Nikah */}
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                       <label style={{ fontSize: 12, minWidth: '100px', textAlign: 'right' }}>Agama :</label>
-                      <select
-                        value={agama}
-                        onChange={(e) => setAgama(e.target.value)}
-                        style={{
-                          width: '150px',
-                          padding: '6px 10px',
-                          borderRadius: 8,
-                          border: '1px solid #d1d5db',
-                          fontSize: 12,
-                          outline: 'none'
-                        }}
-                      >
-                        <option value="ISLAM">ISLAM</option>
-                        <option value="KRISTEN">KRISTEN</option>
-                        <option value="KATOLIK">KATOLIK</option>
-                        <option value="HINDU">HINDU</option>
-                        <option value="BUDHA">BUDHA</option>
-                        <option value="KONGHUCU">KONGHUCU</option>
-                      </select>
+                      <div style={{ position: 'relative', width: '150px' }}>
+                        <select
+                          value={agama}
+                          onChange={(e) => setAgama(e.target.value)}
+                          style={{
+                            padding: '6px 10px',
+                            borderRadius: 2,
+                            border: '1px solid #d1d5db',
+                            fontSize: 12,
+                            outline: 'none',
+                            width: '100%',
+                            appearance: 'none',
+                            WebkitAppearance: 'none',
+                            paddingRight: 30,
+                            background: '#fff',
+                            boxSizing: 'border-box'
+                          }}
+                        >
+                          <option value="ISLAM">ISLAM</option>
+                          <option value="KRISTEN">KRISTEN</option>
+                          <option value="KATOLIK">KATOLIK</option>
+                          <option value="HINDU">HINDU</option>
+                          <option value="BUDHA">BUDHA</option>
+                          <option value="KONGHUCU">KONGHUCU</option>
+                        </select>
+                        <StepperIcon />
+                      </div>
                       <label style={{ fontSize: 12, marginLeft: '16px' }}>Stts. Nikah :</label>
-                      <select
-                        value={sttsNikah}
-                        onChange={(e) => setSttsNikah(e.target.value)}
-                        style={{
-                          flex: 1,
-                          padding: '6px 10px',
-                          borderRadius: 8,
-                          border: '1px solid #d1d5db',
-                          fontSize: 12,
-                          outline: 'none'
-                        }}
-                      >
-                        <option value="BELUM MENIKAH">BELUM MENIKAH</option>
-                        <option value="MENIKAH">MENIKAH</option>
-                        <option value="CERAI">CERAI</option>
-                        <option value="JANDA">JANDA</option>
-                        <option value="DUDHA">DUDHA</option>
-                      </select>
+                      <div style={{ position: 'relative', flex: 1 }}>
+                        <select
+                          value={sttsNikah}
+                          onChange={(e) => setSttsNikah(e.target.value)}
+                          style={{
+                            padding: '6px 10px',
+                            borderRadius: 2,
+                            border: '1px solid #d1d5db',
+                            fontSize: 12,
+                            outline: 'none',
+                            width: '100%',
+                            appearance: 'none',
+                            WebkitAppearance: 'none',
+                            paddingRight: 30,
+                            background: '#fff',
+                            boxSizing: 'border-box'
+                          }}
+                        >
+                          <option value="BELUM MENIKAH">BELUM MENIKAH</option>
+                          <option value="MENIKAH">MENIKAH</option>
+                          <option value="JANDA">JANDA</option>
+                          <option value="DUDHA">DUDHA</option>
+                          <option value="JOMBLO">JOMBLO</option>
+                        </select>
+                        <StepperIcon />
+                      </div>
                     </div>
 
                     {/* Askes/Asuransi */}
@@ -727,7 +1140,7 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                         style={{
                           width: '120px',
                           padding: '6px 10px',
-                          borderRadius: 8,
+                          borderRadius: 2,
                           border: '1px solid #d1d5db',
                           fontSize: 12,
                           outline: 'none'
@@ -740,7 +1153,7 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                         style={{
                           flex: 1,
                           padding: '6px 10px',
-                          borderRadius: 8,
+                          borderRadius: 2,
                           border: '1px solid #d1d5db',
                           fontSize: 12,
                           outline: 'none'
@@ -758,7 +1171,7 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                         style={{
                           width: '150px',
                           padding: '6px 10px',
-                          borderRadius: 8,
+                          borderRadius: 2,
                           border: '1px solid #d1d5db',
                           fontSize: 12,
                           outline: 'none'
@@ -772,7 +1185,7 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                         style={{
                           flex: 1,
                           padding: '6px 10px',
-                          borderRadius: 8,
+                          borderRadius: 2,
                           border: '1px solid #d1d5db',
                           fontSize: 12,
                           outline: 'none'
@@ -790,7 +1203,7 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                         style={{
                           width: '150px',
                           padding: '6px 10px',
-                          borderRadius: 8,
+                          borderRadius: 2,
                           border: '1px solid #d1d5db',
                           fontSize: 12,
                           outline: 'none'
@@ -804,7 +1217,7 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                         style={{
                           flex: 1,
                           padding: '6px 10px',
-                          borderRadius: 8,
+                          borderRadius: 2,
                           border: '1px solid #d1d5db',
                           fontSize: 12,
                           outline: 'none'
@@ -822,7 +1235,7 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                         style={{
                           width: '150px',
                           padding: '6px 10px',
-                          borderRadius: 8,
+                          borderRadius: 2,
                           border: '1px solid #d1d5db',
                           fontSize: 12,
                           outline: 'none'
@@ -836,7 +1249,7 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                         style={{
                           flex: 1,
                           padding: '6px 10px',
-                          borderRadius: 8,
+                          borderRadius: 2,
                           border: '1px solid #d1d5db',
                           fontSize: 12,
                           outline: 'none'
@@ -856,60 +1269,76 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                           style={{
                             width: '96%',
                             padding: '6px 10px',
-                            borderRadius: 8,
+                            borderRadius: 2,
                             border: '1px solid #d1d5db',
                             fontSize: 12,
                             outline: 'none'
                           }}
                         />
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
-                          <input
-                            type="text"
+                          <TextareaSaran
+                            multiline={false}
+                            saran={wilayahPasien.saranKelurahan}
+                            maksSaran={300}
                             value={kelurahan}
-                            onChange={(e) => setKelurahan(e.target.value)}
+                            onChange={setKelurahan}
                             placeholder="Kelurahan"
                             style={{
+                              width: '100%',
+                              boxSizing: 'border-box',
                               padding: '6px 10px',
-                              borderRadius: 8,
+                              borderRadius: 2,
                               border: '1px solid #d1d5db',
                               fontSize: 12,
                               outline: 'none'
                             }}
                           />
-                          <input
-                            type="text"
+                          <TextareaSaran
+                            multiline={false}
+                            saran={wilayahPasien.saranKecamatan}
+                            maksSaran={300}
                             value={kecamatan}
-                            onChange={(e) => setKecamatan(e.target.value)}
+                            onChange={setKecamatan}
                             placeholder="Kecamatan"
                             style={{
+                              width: '100%',
+                              boxSizing: 'border-box',
                               padding: '6px 10px',
-                              borderRadius: 8,
+                              borderRadius: 2,
                               border: '1px solid #d1d5db',
                               fontSize: 12,
                               outline: 'none'
                             }}
                           />
-                          <input
-                            type="text"
+                          <TextareaSaran
+                            multiline={false}
+                            saran={wilayahPasien.saranKabupaten}
+                            maksSaran={300}
                             value={kabupaten}
-                            onChange={(e) => setKabupaten(e.target.value)}
+                            onChange={setKabupaten}
                             placeholder="Kabupaten"
                             style={{
+                              width: '100%',
+                              boxSizing: 'border-box',
                               padding: '6px 10px',
-                              borderRadius: 8,
+                              borderRadius: 2,
                               border: '1px solid #d1d5db',
                               fontSize: 12,
                               outline: 'none'
                             }}
                           />
-                          <input
-                            type="text"
+                          <TextareaSaran
+                            multiline={false}
+                            saran={wilayahPasien.saranPropinsi}
+                            maksSaran={300}
                             value={propinsi}
-                            onChange={(e) => setPropinsi(e.target.value)}
+                            onChange={setPropinsi}
                             placeholder="Propinsi"
                             style={{
+                              width: '100%',
+                              boxSizing: 'border-box',
                               padding: '6px 10px',
-                              borderRadius: 8,
+                              borderRadius: 2,
                               border: '1px solid #d1d5db',
                               fontSize: 12,
                               outline: 'none'
@@ -921,7 +1350,13 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
 
                     {/* Alamat P.J. */}
                     <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
-                      <label style={{ fontSize: 12, minWidth: '100px', textAlign: 'right', paddingTop: '8px' }}>Alamat P.J. :</label>
+                      <div style={{ minWidth: '100px', textAlign: 'right', paddingTop: '8px' }}>
+                        <div style={{ fontSize: 12 }}>Alamat P.J. :</div>
+                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, color: '#4b5563', cursor: 'pointer', marginTop: 4, whiteSpace: 'nowrap' }} title="Salin alamat pasien ke alamat P.J.">
+                          <input type="checkbox" checked={samaAlamat} onChange={(e) => setSamaAlamat(e.target.checked)} />
+                          Sama dgn pasien
+                        </label>
+                      </div>
                       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '6px' }}>
                         <input
                           type="text"
@@ -931,60 +1366,76 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                           style={{
                             width: '96%',
                             padding: '6px 10px',
-                            borderRadius: 8,
+                            borderRadius: 2,
                             border: '1px solid #d1d5db',
                             fontSize: 12,
                             outline: 'none'
                           }}
                         />
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
-                          <input
-                            type="text"
+                          <TextareaSaran
+                            multiline={false}
+                            saran={wilayahPJ.saranKelurahan}
+                            maksSaran={300}
                             value={kelurahanPJ}
-                            onChange={(e) => setKelurahanPJ(e.target.value)}
+                            onChange={setKelurahanPJ}
                             placeholder="Kelurahan"
                             style={{
+                              width: '100%',
+                              boxSizing: 'border-box',
                               padding: '6px 10px',
-                              borderRadius: 8,
+                              borderRadius: 2,
                               border: '1px solid #d1d5db',
                               fontSize: 12,
                               outline: 'none'
                             }}
                           />
-                          <input
-                            type="text"
+                          <TextareaSaran
+                            multiline={false}
+                            saran={wilayahPJ.saranKecamatan}
+                            maksSaran={300}
                             value={kecamatanPJ}
-                            onChange={(e) => setKecamatanPJ(e.target.value)}
+                            onChange={setKecamatanPJ}
                             placeholder="Kecamatan"
                             style={{
+                              width: '100%',
+                              boxSizing: 'border-box',
                               padding: '6px 10px',
-                              borderRadius: 8,
+                              borderRadius: 2,
                               border: '1px solid #d1d5db',
                               fontSize: 12,
                               outline: 'none'
                             }}
                           />
-                          <input
-                            type="text"
+                          <TextareaSaran
+                            multiline={false}
+                            saran={wilayahPJ.saranKabupaten}
+                            maksSaran={300}
                             value={kabupatenPJ}
-                            onChange={(e) => setKabupatenPJ(e.target.value)}
+                            onChange={setKabupatenPJ}
                             placeholder="Kabupaten"
                             style={{
+                              width: '100%',
+                              boxSizing: 'border-box',
                               padding: '6px 10px',
-                              borderRadius: 8,
+                              borderRadius: 2,
                               border: '1px solid #d1d5db',
                               fontSize: 12,
                               outline: 'none'
                             }}
                           />
-                          <input
-                            type="text"
+                          <TextareaSaran
+                            multiline={false}
+                            saran={wilayahPJ.saranPropinsi}
+                            maksSaran={300}
                             value={propinsiPJ}
-                            onChange={(e) => setPropinsiPJ(e.target.value)}
+                            onChange={setPropinsiPJ}
                             placeholder="Propinsi"
                             style={{
+                              width: '100%',
+                              boxSizing: 'border-box',
                               padding: '6px 10px',
-                              borderRadius: 8,
+                              borderRadius: 2,
                               border: '1px solid #d1d5db',
                               fontSize: 12,
                               outline: 'none'
@@ -1002,15 +1453,16 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                         value={instansiPasien}
                         onChange={(e) => setInstansiPasien(e.target.value)}
                         style={{
-                          width: '200px',
+                          width: '120px',
+                          minWidth: 0,
                           padding: '6px 10px',
-                          borderRadius: 8,
+                          borderRadius: 2,
                           border: '1px solid #d1d5db',
                           fontSize: 12,
                           outline: 'none'
                         }}
                       />
-                      <label style={{ fontSize: 12, marginLeft: '8px' }}>NIP/NRP :</label>
+                      <label style={{ fontSize: 12, marginLeft: '8px', whiteSpace: 'nowrap' }}>NIP/NRP :</label>
                       <input
                         type="text"
                         value={nipNRP}
@@ -1018,7 +1470,7 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                         style={{
                           flex: 1,
                           padding: '6px 10px',
-                          borderRadius: 8,
+                          borderRadius: 2,
                           border: '1px solid #d1d5db',
                           fontSize: 12,
                           outline: 'none'
@@ -1026,16 +1478,51 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                       />
                     </div>
                   </div>
+
+                  {/* KOLOM TOMBOL (kanan) — cek data pasien via web servis. */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    {([
+                      { key: 'bpjs-nik', label: 'Cek Via NIK Web Servis BPJS VClaim', onClick: () => cekBpjs('nik') },
+                      { key: 'bpjs-kartu', label: 'Cek Via No Kartu Web Servis BPJS VClaim', onClick: () => cekBpjs('nokartu') },
+                      { key: 'dukcapil-jkt', label: 'Cek Via NIK Web Servis DUKCAPIL Jakarta', onClick: () => cekDukcapil(true) },
+                      { key: 'dukcapil', label: 'Cek Via NIK Web Servis DUKCAPIL', onClick: () => cekDukcapil(false) },
+                      { key: 'satusehat', label: 'Cek Via NIK/ID Pasien Web Servis Satu Sehat', onClick: cekSatuSehat },
+                    ] as const).map((b) => (
+                      <button
+                        key={b.key}
+                        type="button"
+                        onClick={b.onClick}
+                        disabled={cekLoading !== null}
+                        style={{
+                          display: 'flex', alignItems: 'center', gap: 8, width: '100%',
+                          padding: '8px 10px', borderRadius: 2, border: 'none',
+                          background: '#04C99E', color: '#ffffff', fontSize: 12, textAlign: 'left',
+                          cursor: cekLoading !== null ? 'default' : 'pointer',
+                          opacity: cekLoading !== null && cekLoading !== b.key ? 0.6 : 1,
+                        }}
+                      >
+                        {/* ikon label/tag spt referensi */}
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
+                          <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
+                          <line x1="7" y1="7" x2="7.01" y2="7" />
+                        </svg>
+                        <span style={{ whiteSpace: 'nowrap' }}>{cekLoading === b.key ? 'Memeriksa...' : b.label}</span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
-                {/* Submit Button */}
-                <div style={{ marginTop: '20px', display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                {/* Submit Button — rata tengah */}
+                <div style={{ marginTop: '20px', display: 'flex', justifyContent: 'center', gap: '8px' }}>
                   <button
                     type="button"
                     onClick={() => {
                       // Reset semua field form
+                      setModeEdit(null);
+                      setSamaAlamat(false);
                       setNoRkmMedis('');
                       setAutoNoRM(true);
+                      setRmRefresh((n) => n + 1);
                       setNmPasien('');
                       setJk('');
                       setGolDarah('-');
@@ -1062,21 +1549,21 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                       setAlamatPasien('');
                       setKelurahan('');
                       setKecamatan('');
-                      setKabupaten('');
-                      setPropinsi('');
+                      setKabupaten(DEFAULT_KABUPATEN);
+                      setPropinsi(DEFAULT_PROPINSI);
                       setAlamatPJ('');
                       setKelurahanPJ('');
                       setKecamatanPJ('');
-                      setKabupatenPJ('');
-                      setPropinsiPJ('');
+                      setKabupatenPJ(DEFAULT_KABUPATEN);
+                      setPropinsiPJ(DEFAULT_PROPINSI);
                       setInstansiPasien('');
                       setNipNRP('');
                     }}
                     style={{
                       padding: '8px 24px',
-                      borderRadius: 8,
+                      borderRadius: 2,
                       border: 'none',
-                      background: '#16a34a',
+                      background: '#2563eb',
                       color: '#ffffff',
                       cursor: 'pointer',
                       fontSize: 12,
@@ -1090,7 +1577,7 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                     onClick={onClose}
                     style={{
                       padding: '8px 24px',
-                      borderRadius: 8,
+                      borderRadius: 2,
                       border: 'none',
                       background: '#dc2626',
                       color: '#ffffff',
@@ -1103,18 +1590,20 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                   </button>
                   <button
                     type="submit"
+                    disabled={savingPasien}
                     style={{
                       padding: '8px 24px',
-                      borderRadius: 8,
+                      borderRadius: 2,
                       border: 'none',
-                      background: '#2563eb',
+                      background: '#04C99E',
                       color: '#ffffff',
-                      cursor: 'pointer',
+                      cursor: savingPasien ? 'default' : 'pointer',
+                      opacity: savingPasien ? 0.7 : 1,
                       fontSize: 12,
                       fontWeight: 500
                     }}
                   >
-                    Simpan
+                    {savingPasien ? 'Menyimpan...' : modeEdit ? 'Perbarui' : 'Simpan'}
                   </button>
                 </div>
               </form>
@@ -1151,63 +1640,43 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                         return;
                       }
 
-                      // Load data pasien ke form
-                      setNoRkmMedis(selectedPasien.no_rkm_medis);
-                      setAutoNoRM(false);
-                      setNmPasien(selectedPasien.nm_pasien);
-                      setJk(selectedPasien.jk);
-                      setGolDarah(selectedPasien.gol_darah || '-');
-                      setTmpLahir(selectedPasien.tmp_lahir || '');
+                      // Ambil data LENGKAP (nama wilayah, suku, bahasa, cara bayar,
+                      // dst.) — daftar pasien tidak membawanya; kalau form diisi
+                      // sebagian lalu diperbarui, kolom2 itu akan tertimpa "-".
+                      const noEdit = selectedPasien.no_rkm_medis;
+                      fetch(`/api/pendaftaran/pasien-lengkap/${encodeURIComponent(noEdit)}`)
+                        .then(async (r) => {
+                          const d = await r.json().catch(() => ({}));
+                          if (!r.ok) throw new Error(d.error || 'Gagal memuat data pasien');
+                          return d;
+                        })
+                        .then((d) => {
+                          setModeEdit(noEdit);
+                          setSamaAlamat(false);
+                          setNoRkmMedis(d.no_rkm_medis); setAutoNoRM(false);
+                          setNmPasien(d.nm_pasien || ''); setJk(d.jk || '');
+                          setGolDarah(d.gol_darah || '-'); setTmpLahir(d.tmp_lahir || '');
+                          setTglLahir(d.tgl_lahir && d.tgl_lahir !== '0000-00-00' ? d.tgl_lahir : '');
+                          setPendidikan(d.pnd || '-'); setNamaIbu(d.nm_ibu || '');
+                          setPngJawab(d.keluarga || 'DIRI SENDIRI'); setNamaPJ(d.namakeluarga || '');
+                          setPekerjaanPJ(d.pekerjaanpj || '');
+                          setSukuBangsa(d.suku_bangsa || ''); setBahasaDipakai(d.bahasa_pasien || ''); setCacatFisik(d.cacat_fisik || '');
+                          setAgama(d.agama || 'ISLAM'); setSttsNikah(d.stts_nikah || 'MENIKAH');
+                          setAskes(d.kd_pj || '-'); setAsuransi(d.png_jawab || '-');
+                          setNoPeserta(d.no_peserta || ''); setEmail(d.email || ''); setNoTelp(d.no_tlp || '');
+                          if (d.tgl_daftar && d.tgl_daftar !== '0000-00-00') setPertamaDaftar(d.tgl_daftar);
+                          setPekerjaan(d.pekerjaan || ''); setNoKTP(d.no_ktp || '');
+                          setAlamatPasien(d.alamat || ''); setKelurahan(d.kelurahan || ''); setKecamatan(d.kecamatan || '');
+                          setKabupaten(d.kabupaten || ''); setPropinsi(d.propinsi || '');
+                          setAlamatPJ(d.alamatpj || ''); setKelurahanPJ(d.kelurahanpj || ''); setKecamatanPJ(d.kecamatanpj || '');
+                          setKabupatenPJ(d.kabupatenpj || ''); setPropinsiPJ(d.propinsipj || '');
+                          setInstansiPasien(d.nama_perusahaan || ''); setNipNRP(d.nip || '');
+                          setActiveTab('input');
+                        })
+                        .catch((err) => {
+                          Swal.fire({ icon: 'error', title: 'Gagal', text: err instanceof Error ? err.message : 'Gagal memuat data pasien', confirmButtonColor: '#04C99E' });
+                        });
 
-                      // Format tanggal lahir ke YYYY-MM-DD
-                      if (selectedPasien.tgl_lahir && selectedPasien.tgl_lahir !== '0000-00-00') {
-                        const tglLahirDate = new Date(selectedPasien.tgl_lahir);
-                        setTglLahir(localDateStr(tglLahirDate));
-                      } else {
-                        setTglLahir('');
-                      }
-
-                      setPendidikan(selectedPasien.pnd || '-');
-                      setNamaIbu(selectedPasien.nm_ibu || '');
-                      setPngJawab(selectedPasien.png_jawab || 'DIRI SENDIRI');
-                      setNamaPJ(selectedPasien.namakeluarga || '');
-                      setPekerjaanPJ(selectedPasien.pekerjaanpj || '');
-                      setCacatFisik(selectedPasien.cacat_fisik || '');
-                      setAgama(selectedPasien.agama || 'ISLAM');
-                      setSttsNikah(selectedPasien.stts_nikah || 'MENIKAH');
-                      setNoPeserta(selectedPasien.no_peserta || '');
-                      setEmail(selectedPasien.email || '');
-                      setNoTelp(selectedPasien.no_tlp || '');
-
-                      // Format tanggal daftar
-                      if (selectedPasien.tgl_daftar && selectedPasien.tgl_daftar !== '0000-00-00') {
-                        const tglDaftarDate = new Date(selectedPasien.tgl_daftar);
-                        setPertamaDaftar(localDateStr(tglDaftarDate));
-                      }
-
-                      setPekerjaan(selectedPasien.pekerjaan || '');
-                      setNoKTP(selectedPasien.no_ktp || '');
-                      setAlamatPasien(selectedPasien.alamat || '');
-                      setAlamatPJ(selectedPasien.alamatpj || '');
-                      setNipNRP(selectedPasien.nip || '');
-
-                      // Field yang tidak ada di data API, set ke default
-                      setSukuBangsa('');
-                      setBahasaDipakai('');
-                      setAskes('-');
-                      setAsuransi('-');
-                      setKelurahan('');
-                      setKecamatan('');
-                      setKabupaten('');
-                      setPropinsi('');
-                      setKelurahanPJ('');
-                      setKecamatanPJ('');
-                      setKabupatenPJ('');
-                      setPropinsiPJ('');
-                      setInstansiPasien('');
-
-                      // Pindah ke tab input
-                      setActiveTab('input');
                     }}
                     onMouseDown={(e) => {
                       e.currentTarget.style.background = 'rgba(59, 130, 246, 0.2)';
@@ -1245,7 +1714,7 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                           icon: 'warning',
                           title: 'Peringatan',
                           text: 'Silakan pilih pasien terlebih dahulu',
-                          confirmButtonColor: '#2563eb'
+                          confirmButtonColor: '#04C99E'
                         });
                         return;
                       }
@@ -1267,7 +1736,7 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                           icon: 'success',
                           title: 'Berhasil',
                           text: 'Data pasien berhasil dihapus',
-                          confirmButtonColor: '#2563eb'
+                          confirmButtonColor: '#04C99E'
                         });
                         // Refresh data after delete
                         fetchPasien();
@@ -1357,13 +1826,13 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                             onClose();
                           }}
                           style={{
-                            background: isSelected ? '#dbeafe' : (index % 2 === 0 ? '#ffffff' : '#f9fafb'),
+                            background: isSelected ? '#EBFAED' : (index % 2 === 0 ? '#ffffff' : '#f9fafb'),
                             cursor: 'pointer',
                             transition: 'background 0.2s'
                           }}
                           onMouseEnter={(e) => {
                             if (!isSelected) {
-                              e.currentTarget.style.background = '#fef3c7';
+                              e.currentTarget.style.background = '#F4FBF8';
                             }
                           }}
                           onMouseLeave={(e) => {
@@ -1403,10 +1872,10 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                                 }}
                                 style={{
                                   padding: '4px 8px',
-                                  borderRadius: 6,
-                                  border: '1px solid #2563eb',
-                                  background: '#ffffff',
-                                  color: '#2563eb',
+                                  borderRadius: 2,
+                                  border: '1px solid #04C99E',
+                                  background: '#04C99E',
+                                  color: '#ffffff',
                                   cursor: 'pointer',
                                   fontSize: 11,
                                   fontWeight: 500,
@@ -1416,12 +1885,10 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                                   gap: 4
                                 }}
                                 onMouseEnter={(e) => {
-                                  e.currentTarget.style.background = '#2563eb';
-                                  e.currentTarget.style.color = '#ffffff';
+                                  e.currentTarget.style.background = '#04B58E';
                                 }}
                                 onMouseLeave={(e) => {
-                                  e.currentTarget.style.background = '#ffffff';
-                                  e.currentTarget.style.color = '#2563eb';
+                                  e.currentTarget.style.background = '#04C99E';
                                 }}
                               >
                                 {pasien.no_rkm_medis}
@@ -1480,15 +1947,15 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                                         transition: 'all 0.2s ease'
                                       }}
                                       onMouseEnter={(e) => {
-                                        e.currentTarget.style.background = '#dbeafe';
-                                        e.currentTarget.style.color = '#2563eb';
+                                        e.currentTarget.style.background = '#EBFAED';
+                                        e.currentTarget.style.color = '#04C99E';
                                       }}
                                       onMouseLeave={(e) => {
                                         e.currentTarget.style.background = 'transparent';
                                         e.currentTarget.style.color = '#374151';
                                       }}
                                     >
-                                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2563eb" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#04C99E" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                         <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
                                         <polyline points="14 2 14 8 20 8"></polyline>
                                         <line x1="16" y1="13" x2="8" y2="13"></line>

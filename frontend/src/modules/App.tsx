@@ -439,7 +439,7 @@ export const App: React.FC = () => {
       const lastActivity = Number(safeStorage.get('session', 'ermapp_last_activity') || '0');
       if (lastActivity && Date.now() - lastActivity > BATAS_TIDAK_AKTIF_MS) {
         handleLogout();
-        Swal.fire({ icon: 'info', title: 'Sesi Berakhir', text: 'Anda otomatis keluar karena 12 jam tidak ada aktivitas.', confirmButtonColor: '#1AB1E5' });
+        Swal.fire({ icon: 'info', title: 'Sesi Berakhir', text: 'Anda otomatis keluar karena 12 jam tidak ada aktivitas.', confirmButtonColor: '#04C99E' });
       }
     };
     const interval = window.setInterval(cekTimeout, 60_000);
@@ -749,7 +749,7 @@ export const App: React.FC = () => {
         <style>{`
           .erm-nav-item { transition: background .15s ease, color .15s ease; }
           .erm-nav-item:hover { background: #f3f4f6 !important; }
-          .erm-nav-item.aktif, .erm-nav-item.aktif:hover { background: #e0f2fe !important; color: #0891B2 !important; font-weight: 600 !important; }
+          .erm-nav-item.aktif, .erm-nav-item.aktif:hover { background: #04C99E !important; color: #ffffff !important; font-weight: 400 !important; }
           .erm-user-btn:hover { background: rgba(255,255,255,0.14) !important; }
         `}</style>
         <div style={{ padding: '4px 8px 22px 8px', display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -761,10 +761,10 @@ export const App: React.FC = () => {
             />
           )}
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 18, fontWeight: 800, letterSpacing: 0.6, color: '#0891B2', lineHeight: 1.1 }}>
+            <div style={{ fontSize: 18, fontWeight: 800, letterSpacing: 0.6, color: '#04B58E', lineHeight: 1.1 }}>
               SIMRS
             </div>
-            <div style={{ fontSize: 12.5, fontWeight: 600, color: '#1AB1E5', letterSpacing: 0.3 }}>E-Medical Record</div>
+            <div style={{ fontSize: 12.5, fontWeight: 600, color: '#04C99E', letterSpacing: 0.3 }}>E-Medical Record</div>
           </div>
         </div>
 
@@ -856,10 +856,10 @@ export const App: React.FC = () => {
                         borderRadius: 8,
                         border: 'none',
                         background: 'transparent',
-                        color: labActive ? '#0891B2' : '#374151',
+                        color: labActive ? '#04B58E' : '#374151',
                         cursor: 'pointer',
                         fontSize: 13.5,
-                        fontWeight: labActive ? 600 : 400,
+                        fontWeight: 400,
                         display: 'flex',
                         justifyContent: 'space-between',
                         alignItems: 'center',
@@ -912,14 +912,16 @@ export const App: React.FC = () => {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            background: 'linear-gradient(90deg, #0891B2 0%, #1AB1E5 100%)',
+            // Hijau tosca solid — sama dgn header Display Informasi
+            // (DISPLAY_GREEN di components/DisplayFrame.tsx) & ERM Tablet.
+            background: '#04C99E',
             color: '#ffffff',
             position: 'sticky',
             top: 0,
             zIndex: 10,
             gap: 12,
             flexShrink: 0,
-            boxShadow: '0 2px 8px rgba(8, 145, 178, 0.18)'
+            boxShadow: '0 2px 8px rgba(4, 181, 142, 0.2)'
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
@@ -1042,7 +1044,7 @@ export const App: React.FC = () => {
                 <div style={{ padding: '12px 16px', borderBottom: '1px solid #f3f4f6', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                   <span style={{ fontSize: 14, fontWeight: 600 }}>Notifikasi</span>
                   {jumlahNotifBaru > 0 && (
-                    <span style={{ fontSize: 12, color: '#0891B2' }}>{jumlahNotifBaru} baru</span>
+                    <span style={{ fontSize: 12, color: '#04B58E' }}>{jumlahNotifBaru} baru</span>
                   )}
                 </div>
                 {notifikasi.length === 0 ? (
@@ -1112,8 +1114,8 @@ export const App: React.FC = () => {
                   />
                 ) : (
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M12 12C14.7614 12 17 9.76142 17 7C17 4.23858 14.7614 2 12 2C9.23858 2 7 4.23858 7 7C7 9.76142 9.23858 12 12 12Z" fill="#0891B2" />
-                    <path d="M12 14C6.47715 14 2 17.134 2 21C2 21.5523 2.44772 22 3 22H21C21.5523 22 22 21.5523 22 21C22 17.134 17.5228 14 12 14Z" fill="#0891B2" />
+                    <path d="M12 12C14.7614 12 17 9.76142 17 7C17 4.23858 14.7614 2 12 2C9.23858 2 7 4.23858 7 7C7 9.76142 9.23858 12 12 12Z" fill="#04B58E" />
+                    <path d="M12 14C6.47715 14 2 17.134 2 21C2 21.5523 2.44772 22 3 22H21C21.5523 22 22 21.5523 22 21C22 17.134 17.5228 14 12 14Z" fill="#04B58E" />
                   </svg>
                 )}
               </span>
@@ -1179,7 +1181,7 @@ export const App: React.FC = () => {
                     }}
                     onMouseEnter={(e) => {
                       e.currentTarget.style.background = '#f3f4f6';
-                      e.currentTarget.style.color = '#1AB1E5';
+                      e.currentTarget.style.color = '#04C99E';
                     }}
                     onMouseLeave={(e) => {
                       e.currentTarget.style.background = 'transparent';

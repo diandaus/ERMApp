@@ -104,12 +104,15 @@ type Props = {
   style?: React.CSSProperties;
   // Style pembungkus (mis. { height: '100%' } utk textarea yg tingginya 100%).
   wrapperStyle?: React.CSSProperties;
+  // Jumlah maksimum pilihan yg ditampilkan (default 8 textarea / 10 input).
+  // Pakai angka besar utk daftar pilihan lengkap yg di-scroll (mis. kecamatan).
+  maksSaran?: number;
 };
 
-export const TextareaSaran: React.FC<Props> = ({ value, onChange, saran = [], multiline = true, onFocus, onBlur, wrapperStyle, ...rest }) => {
+export const TextareaSaran: React.FC<Props> = ({ value, onChange, saran = [], multiline = true, onFocus, onBlur, wrapperStyle, maksSaran, ...rest }) => {
   const [buka, setBuka] = React.useState(false);
   const [sorot, setSorot] = React.useState(-1);
-  const daftar = React.useMemo(() => (buka ? saringSaran(saran, value, multiline ? 8 : 10) : []), [buka, saran, value, multiline]);
+  const daftar = React.useMemo(() => (buka ? saringSaran(saran, value, maksSaran ?? (multiline ? 8 : 10)) : []), [buka, saran, value, multiline, maksSaran]);
   const tampil = buka && daftar.length > 0;
 
   const pakai = (s: string) => {
