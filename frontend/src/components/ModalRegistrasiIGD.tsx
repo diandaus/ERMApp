@@ -326,86 +326,43 @@ export const ModalRegistrasiIGD: React.FC<ModalRegistrasiIGDProps> = ({ isOpen, 
     }
   };
 
+  // Esc menutup modal (sama dgn modal Pendaftaran).
+  React.useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   return (
+    <>
+    {/* Dialog tepat di bawah navbar (padding atas 64px = navbar 56px +
+        jarak 8px) — gaya SAMA dgn ModalRegistrasi.tsx (Pendaftaran) /
+        modal "Template Catatan": sudut siku, header judul + ×, body scroll,
+        footer tombol rata kanan, aksen tosca. */}
     <div
-      style={{
-        position: 'fixed',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        background: 'rgba(0, 0, 0, 0.5)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 1000,
-        padding: 20
-      }}
+      style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 1000, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '64px 16px 16px' }}
       onClick={onClose}
     >
-      {/* Modal Content */}
       <div
-        style={{
-          background: '#F3F4F6',
-          borderRadius: 20,
-          //padding default untuk semua modal
-          padding: '35px 8px 8px 8px',
-          position: 'relative',
-          maxWidth: 1000,
-          width: '85%',
-          maxHeight: '90vh',
-          overflowY: 'auto'
-        }}
+        style={{ background: '#fff', borderRadius: 0, width: 'min(960px, 100%)', maxHeight: 'calc(100vh - 80px)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Close Button */}
-        <button
-          type="button"
-          onClick={onClose}
-          style={{
-            position: 'absolute',
-            top: 12,
-            right: 16,
-            background: 'transparent',
-            border: 'none',
-            fontSize: 24,
-            cursor: 'pointer',
-            color: '#6b7280',
-            padding: 0,
-            lineHeight: 1
-          }}
-        >
-          ×
-        </button>
-
-        {/* Header Title */}
-        <div style={{
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          right: 0,
-          padding: '12px 20px',
-          color: '#000000',
-          fontSize: 13,
-          fontWeight: 400
-        }}>
-          Input Pendaftaran Baru
+        {/* Header */}
+        <div style={{ padding: '12px 16px', borderBottom: '1px solid #e5e7eb', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexShrink: 0 }}>
+          <span style={{ fontSize: 14, fontWeight: 600, color: '#111827' }}>Input Pendaftaran IGD</span>
+          <button type="button" onClick={onClose} title="Tutup" style={{ border: 'none', background: 'transparent', cursor: 'pointer', fontSize: 20, lineHeight: 1, color: '#6b7280' }}>&times;</button>
         </div>
 
-        {/* White Card Content */}
-        <div style={{
-          background: '#ffffff',
-          borderRadius: 16,
-          border: '1px solid #d1d5db',
-          padding: '12px 12px 12px 12px',
-        }}>
+        {/* Body — scrollable */}
+        <div style={{ flex: 1, overflowY: 'auto', padding: 16, minHeight: 0 }}>
           {/* Success Message */}
           {successMsg && (
             <div style={{
               padding: '10px 12px',
-              borderRadius: 8,
+              borderRadius: 0,
               background: '#ecfdf3',
               color: '#166534',
               fontSize: 12,
@@ -419,7 +376,7 @@ export const ModalRegistrasiIGD: React.FC<ModalRegistrasiIGDProps> = ({ isOpen, 
           {error && (
             <div style={{
               padding: '10px 12px',
-              borderRadius: 8,
+              borderRadius: 0,
               background: '#fef2f2',
               color: '#b91c1c',
               fontSize: 12,
@@ -430,7 +387,7 @@ export const ModalRegistrasiIGD: React.FC<ModalRegistrasiIGDProps> = ({ isOpen, 
           )}
 
           {/* Form */}
-          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <form id="form-registrasi-igd" onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
 
             {/* 2 Column Layout */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
@@ -452,7 +409,7 @@ export const ModalRegistrasiIGD: React.FC<ModalRegistrasiIGDProps> = ({ isOpen, 
                       style={{
                         flex: 1,
                         padding: '8px 12px',
-                        borderRadius: 12,
+                        borderRadius: 0,
                         border: '1px solid #d1d5db',
                         fontSize: 13,
                         outline: 'none',
@@ -483,7 +440,7 @@ export const ModalRegistrasiIGD: React.FC<ModalRegistrasiIGDProps> = ({ isOpen, 
                     style={{
                       width: '35%',
                       padding: '8px 12px',
-                      borderRadius: 12,
+                      borderRadius: 0,
                       border: '1px solid #d1d5db',
                       fontSize: 13,
                       outline: 'none',
@@ -505,7 +462,7 @@ export const ModalRegistrasiIGD: React.FC<ModalRegistrasiIGDProps> = ({ isOpen, 
                       style={{
                         flex: 1,
                         padding: '8px 10px',
-                        borderRadius: 12,
+                        borderRadius: 0,
                         border: '1px solid #d1d5db',
                         fontSize: 13,
                         outline: 'none'
@@ -522,7 +479,7 @@ export const ModalRegistrasiIGD: React.FC<ModalRegistrasiIGDProps> = ({ isOpen, 
                       step="1"
                       style={{
                         padding: '8px 10px',
-                        borderRadius: 12,
+                        borderRadius: 0,
                         border: '1px solid #d1d5db',
                         fontSize: 13,
                         outline: 'none'
@@ -556,7 +513,7 @@ export const ModalRegistrasiIGD: React.FC<ModalRegistrasiIGDProps> = ({ isOpen, 
                       style={{
                         width: '28%',
                         padding: '8px 10px',
-                        borderRadius: 12,
+                        borderRadius: 0,
                         border: '1px solid #d1d5db',
                         fontSize: 13,
                         outline: 'none'
@@ -570,7 +527,7 @@ export const ModalRegistrasiIGD: React.FC<ModalRegistrasiIGDProps> = ({ isOpen, 
                       style={{
                         flex: 1,
                         padding: '8px 10px',
-                        borderRadius: 12,
+                        borderRadius: 0,
                         border: '1px solid #d1d5db',
                         fontSize: 13,
                         outline: 'none',
@@ -583,7 +540,7 @@ export const ModalRegistrasiIGD: React.FC<ModalRegistrasiIGDProps> = ({ isOpen, 
                       onClick={() => setShowModalDokter(true)}
                       style={{
                         padding: '8px 12px',
-                        borderRadius: 12,
+                        borderRadius: 0,
                         border: '1px solid #d1d5db',
                         background: '#fff',
                         cursor: 'pointer',
@@ -624,7 +581,7 @@ export const ModalRegistrasiIGD: React.FC<ModalRegistrasiIGDProps> = ({ isOpen, 
                       style={{
                         width: '30%',
                         padding: '8px 10px',
-                        borderRadius: 12,
+                        borderRadius: 0,
                         border: '1px solid #d1d5db',
                         fontSize: 13,
                         outline: 'none'
@@ -638,7 +595,7 @@ export const ModalRegistrasiIGD: React.FC<ModalRegistrasiIGDProps> = ({ isOpen, 
                       style={{
                         flex: 1,
                         padding: '8px 10px',
-                        borderRadius: 12,
+                        borderRadius: 0,
                         border: '1px solid #d1d5db',
                         fontSize: 13,
                         outline: 'none',
@@ -651,7 +608,7 @@ export const ModalRegistrasiIGD: React.FC<ModalRegistrasiIGDProps> = ({ isOpen, 
                       onClick={() => setShowModalPasien(true)}
                       style={{
                         padding: '8px 12px',
-                        borderRadius: 12,
+                        borderRadius: 0,
                         border: '1px solid #d1d5db',
                         background: '#fff',
                         cursor: 'pointer',
@@ -688,7 +645,7 @@ export const ModalRegistrasiIGD: React.FC<ModalRegistrasiIGDProps> = ({ isOpen, 
                       style={{
                         width: '100%',
                         padding: '8px 10px',
-                        borderRadius: 12,
+                        borderRadius: 0,
                         border: '1px solid #d1d5db',
                         fontSize: 13,
                         outline: 'none',
@@ -710,7 +667,7 @@ export const ModalRegistrasiIGD: React.FC<ModalRegistrasiIGDProps> = ({ isOpen, 
                       style={{
                         width: '100%',
                         padding: '8px 10px',
-                        borderRadius: 12,
+                        borderRadius: 0,
                         border: '1px solid #d1d5db',
                         fontSize: 13,
                         outline: 'none',
@@ -735,7 +692,7 @@ export const ModalRegistrasiIGD: React.FC<ModalRegistrasiIGDProps> = ({ isOpen, 
                       style={{
                         width: '100%',
                         padding: '8px 10px',
-                        borderRadius: 12,
+                        borderRadius: 0,
                         border: '1px solid #d1d5db',
                         fontSize: 13,
                         outline: 'none',
@@ -757,7 +714,7 @@ export const ModalRegistrasiIGD: React.FC<ModalRegistrasiIGDProps> = ({ isOpen, 
                       style={{
                         width: '100%',
                         padding: '8px 10px',
-                        borderRadius: 12,
+                        borderRadius: 0,
                         border: '1px solid #d1d5db',
                         fontSize: 13,
                         outline: 'none',
@@ -783,7 +740,7 @@ export const ModalRegistrasiIGD: React.FC<ModalRegistrasiIGDProps> = ({ isOpen, 
                         style={{
                           flex: 1,
                           padding: '8px 10px',
-                          borderRadius: 12,
+                          borderRadius: 0,
                           border: '1px solid #d1d5db',
                           fontSize: 13,
                           outline: 'none',
@@ -796,7 +753,7 @@ export const ModalRegistrasiIGD: React.FC<ModalRegistrasiIGDProps> = ({ isOpen, 
                         onClick={() => setShowModalCaraBayar(true)}
                         style={{
                           padding: '8px 12px',
-                          borderRadius: 12,
+                          borderRadius: 0,
                           border: '1px solid #d1d5db',
                           background: '#fff',
                           cursor: 'pointer',
@@ -832,7 +789,7 @@ export const ModalRegistrasiIGD: React.FC<ModalRegistrasiIGDProps> = ({ isOpen, 
                         style={{
                           flex: 1,
                           padding: '8px 10px',
-                          borderRadius: 12,
+                          borderRadius: 0,
                           border: '1px solid #d1d5db',
                           fontSize: 13,
                           outline: 'none'
@@ -842,7 +799,7 @@ export const ModalRegistrasiIGD: React.FC<ModalRegistrasiIGDProps> = ({ isOpen, 
                         type="button"
                         style={{
                           padding: '8px 12px',
-                          borderRadius: 12,
+                          borderRadius: 0,
                           border: '1px solid #d1d5db',
                           background: '#fff',
                           cursor: 'pointer',
@@ -879,7 +836,7 @@ export const ModalRegistrasiIGD: React.FC<ModalRegistrasiIGDProps> = ({ isOpen, 
                       style={{
                         flex: 1,
                         padding: '8px 10px',
-                        borderRadius: 12,
+                        borderRadius: 0,
                         border: '1px solid #d1d5db',
                         fontSize: 13,
                         outline: 'none'
@@ -889,7 +846,7 @@ export const ModalRegistrasiIGD: React.FC<ModalRegistrasiIGDProps> = ({ isOpen, 
                       type="button"
                       style={{
                         padding: '8px 12px',
-                        borderRadius: 12,
+                        borderRadius: 0,
                         border: '1px solid #d1d5db',
                         background: '#fff',
                         cursor: 'pointer',
@@ -913,44 +870,29 @@ export const ModalRegistrasiIGD: React.FC<ModalRegistrasiIGDProps> = ({ isOpen, 
               </div>
             </div>
 
-            {/* Submit Button */}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-              <button
-                type="button"
-                onClick={onClose}
-                style={{
-                  padding: '8px 16px',
-                  borderRadius: 8,
-                  border: 'none',
-                  background: '#dc2626',
-                  color: '#ffffff',
-                  cursor: 'pointer',
-                  fontSize: 12,
-                  fontWeight: 500
-                }}
-              >
-                Tutup
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                style={{
-                  padding: '8px 16px',
-                  borderRadius: 8,
-                  border: 'none',
-                  background: saving ? '#9ca3af' : '#2563eb',
-                  color: '#ffffff',
-                  cursor: saving ? 'default' : 'pointer',
-                  fontSize: 12,
-                  fontWeight: 500
-                }}
-              >
-                {saving ? 'Menyimpan...' : 'Simpan'}
-              </button>
-            </div>
           </form>
         </div>
+
+        {/* Footer — tombol rata kanan (gaya modal Template Catatan) */}
+        <div style={{ padding: '12px 16px', borderTop: '1px solid #e5e7eb', display: 'flex', justifyContent: 'flex-end', gap: 8, flexShrink: 0 }}>
+          <button
+            type="button"
+            onClick={onClose}
+            style={{ padding: '8px 14px', borderRadius: 0, border: '1px solid #d1d5db', background: '#fff', color: '#374151', cursor: 'pointer', fontSize: 12, fontWeight: 400 }}
+          >
+            Batal
+          </button>
+          <button
+            type="submit"
+            form="form-registrasi-igd"
+            disabled={saving}
+            style={{ padding: '8px 14px', borderRadius: 0, border: '1px solid #04C99E', background: '#04C99E', color: '#ffffff', cursor: saving ? 'default' : 'pointer', fontSize: 12, fontWeight: 400, opacity: saving ? 0.7 : 1 }}
+          >
+            {saving ? 'Menyimpan...' : 'Simpan'}
+          </button>
+        </div>
       </div>
+    </div>
 
       {/* Modal Pilih Dokter */}
       <ModalCariDokter
@@ -994,6 +936,6 @@ export const ModalRegistrasiIGD: React.FC<ModalRegistrasiIGDProps> = ({ isOpen, 
           setNoKartu(pasien.no_peserta || '');
         }}
       />
-    </div>
+    </>
   );
 };
