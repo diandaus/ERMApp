@@ -85,7 +85,6 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
   const [patients, setPatients] = React.useState<Patient[]>([]);
   const [loading, setLoading] = React.useState<boolean>(false);
   const [error, setError] = React.useState<string | null>(null);
-  const [hoveredNoRegIndex, setHoveredNoRegIndex] = React.useState<number | null>(null);
   const [selectedPatient, setSelectedPatient] = React.useState<Patient | null>(null);
   const [periksaPatient, setPeriksaPatient] = React.useState<Patient | null>(null);
   const filterDropdownRef = React.useRef<HTMLDivElement>(null);
@@ -719,12 +718,11 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
             <thead style={{ position: 'sticky', top: 0, background: '#f3f4f6', zIndex: 1 }}>
               <tr>
-                <th style={{ padding: '8px', textAlign: 'center', borderBottom: '2px solid #e5e7eb' }}>No Reg</th>
                 <th style={{ padding: '8px', textAlign: 'left', borderBottom: '2px solid #e5e7eb' }}>No. Rawat</th>
+                <th style={{ padding: '8px', textAlign: 'left', borderBottom: '2px solid #e5e7eb' }}>Nama Pasien</th>
                 <th style={{ padding: '8px', textAlign: 'left', borderBottom: '2px solid #e5e7eb' }}>Tgl. Registrasi</th>
                 <th style={{ padding: '8px', textAlign: 'left', borderBottom: '2px solid #e5e7eb' }}>Jam</th>
                 <th style={{ padding: '8px', textAlign: 'left', borderBottom: '2px solid #e5e7eb' }}>No. RM</th>
-                <th style={{ padding: '8px', textAlign: 'left', borderBottom: '2px solid #e5e7eb' }}>Nama Pasien</th>
                 <th style={{ padding: '8px', textAlign: 'left', borderBottom: '2px solid #e5e7eb' }}>Poli</th>
                 <th style={{ padding: '8px', textAlign: 'left', borderBottom: '2px solid #e5e7eb' }}>Dokter</th>
                 <th style={{ padding: '8px', textAlign: 'left', borderBottom: '2px solid #e5e7eb' }}>Jenis Bayar</th>
@@ -734,19 +732,19 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={10} style={{ padding: '24px', textAlign: 'center', color: '#6b7280' }}>
+                  <td colSpan={9} style={{ padding: '24px', textAlign: 'center', color: '#6b7280' }}>
                     Memuat data...
                   </td>
                 </tr>
               ) : error ? (
                 <tr>
-                  <td colSpan={10} style={{ padding: '24px', textAlign: 'center', color: '#dc2626' }}>
+                  <td colSpan={9} style={{ padding: '24px', textAlign: 'center', color: '#dc2626' }}>
                     {error}
                   </td>
                 </tr>
               ) : patients.length === 0 ? (
                 <tr>
-                  <td colSpan={10} style={{ padding: '24px', textAlign: 'center', color: '#6b7280' }}>
+                  <td colSpan={9} style={{ padding: '24px', textAlign: 'center', color: '#6b7280' }}>
                     Tidak ada data registrasi
                   </td>
                 </tr>
@@ -787,28 +785,6 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
                         }
                       }}
                     >
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', textAlign: 'center' }}>
-                        <button
-                          onClick={() => {
-                            console.log('Panggil antrian:', patient.no_reg);
-                          }}
-                          onMouseEnter={() => setHoveredNoRegIndex(index)}
-                          onMouseLeave={() => setHoveredNoRegIndex(null)}
-                          style={{
-                            padding: '4px 8px',
-                            borderRadius: 6,
-                            border: '1px solid #2563eb',
-                            background: hoveredNoRegIndex === index ? '#2563eb' : '#ffffff',
-                            color: hoveredNoRegIndex === index ? '#ffffff' : '#2563eb',
-                            cursor: 'pointer',
-                            fontSize: 11,
-                            fontWeight: 600,
-                            transition: 'all 0.2s ease'
-                          }}
-                        >
-                          {patient.no_reg}
-                        </button>
-                      </td>
                       <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>
                         <button
                           onClick={(e) => {
@@ -818,7 +794,7 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
                           title="Buka Pemeriksaan IGD"
                           style={{
                             padding: '4px 8px',
-                            borderRadius: 6,
+                            borderRadius: 2,
                             border: '1px solid #2563eb',
                             background: '#2563eb',
                             color: '#ffffff',
@@ -833,6 +809,11 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
                           {patient.no_rawat}
                         </button>
                       </td>
+                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>
+                        <div style={{ fontSize: 12, color: '#111827' }}>
+                          {patient.nm_pasien} <span style={{ color: '#6b7280' }}>({patient.umur})</span>
+                        </div>
+                      </td>
                       <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', fontSize: 12, color: '#374151' }}>
                         {formatDate(patient.tgl_registrasi)}
                       </td>
@@ -841,11 +822,6 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
                       </td>
                       <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', fontSize: 12, fontWeight: 600, color: '#2563eb' }}>
                         {patient.no_rkm_medis}
-                      </td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>
-                        <div style={{ fontSize: 12, color: '#111827' }}>
-                          {patient.nm_pasien} <span style={{ color: '#6b7280' }}>({patient.umur})</span>
-                        </div>
                       </td>
                       <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', fontSize: 12, color: '#374151' }}>
                         {patient.nm_poli}

@@ -1,5 +1,6 @@
 import React from 'react';
 import Swal from 'sweetalert2';
+import { TextareaSaran, useSaran, muatUlangSaranSoap } from './TextareaSaran';
 
 type AppUser = {
   username: string;
@@ -87,6 +88,8 @@ export const ModalInputAwalMedisIGD: React.FC<ModalInputAwalMedisIGDProps> = ({ 
 
   const [dokterKode, setDokterKode] = React.useState('');
   const [dokterNama, setDokterNama] = React.useState('');
+  // Saran ketik/dropdown dari riwayat Asesmen Awal Medis IGD dokter ini.
+  const saran = useSaran(dokterKode, 'awal_medis');
   // Combobox pencarian dokter (ganti ModalCariDokter) — PERSIS pola "Cari
   // Obat" di ResepModal.tsx: ketik -> auto-search (min 2 karakter) ->
   // dropdown hasil -> klik utk pilih. dokterNama dobel-fungsi sbg teks
@@ -137,6 +140,9 @@ export const ModalInputAwalMedisIGD: React.FC<ModalInputAwalMedisIGDProps> = ({ 
   const [tata, setTata] = React.useState('');
 
   const [saving, setSaving] = React.useState(false);
+  // Keterangan sumber isi otomatis (null = tidak ada data yg bisa diambil).
+  const [infoOtomatis, setInfoOtomatis] = React.useState<string | null>(null);
+  const [memuatOtomatis, setMemuatOtomatis] = React.useState(false);
 
   // Dokter default = user yang login (konvensi username akun = kd_dokter) —
   // PERSIS isCek() di Java: cek dulu ke tabel dokter (kd_dokter=?), BUKAN
@@ -218,6 +224,77 @@ export const ModalInputAwalMedisIGD: React.FC<ModalInputAwalMedisIGDProps> = ({ 
     return () => clearTimeout(t);
   }, [isOpen]);
 
+  // Isi otomatis — data yg SUDAH diinput petugas lain di kunjungan ini
+  // dipakai ulang supaya dokter tidak mengetik dua kali:
+  //   Triase IGD (primer/sekunder) → Keluhan Utama, TD, Nadi, RR, Suhu, SpO2
+  //   Asesmen Awal Keperawatan IGD → RPD, RPO (& Keluhan Utama bila triase kosong)
+  //   Kunjungan terakhir pasien    → RPD (bila keperawatan kunjungan ini kosong;
+  //                                  GET /api/riwayat-rpd, semua tabel asesmen)
+  // timpa=false (otomatis saat modal dibuka) hanya mengisi kolom yg masih
+  // KOSONG; timpa=true (tombol "Isi ulang") menimpa dgn data sumber.
+  const isiOtomatis = React.useCallback(async (timpa: boolean) => {
+    const noRawat = patient?.no_rawat;
+    if (!noRawat) return;
+    setMemuatOtomatis(true);
+    try {
+      const ambilJson = async (url: string) => {
+        try {
+          const r = await fetch(url);
+          return r.ok ? await r.json() : null;
+        } catch { return null; }
+      };
+      const [triase, kep, rpdLalu] = await Promise.all([
+        ambilJson(`/api/triase-igd/${noRawat}`),
+        ambilJson(`/api/asuhan-keperawatan-igd/${noRawat}`),
+        ambilJson(`/api/riwayat-rpd/${noRawat}`),
+      ]);
+      const t = triase?.triase_primer || triase?.triase_sekunder || null;
+      const bersih = (v?: string) => { const x = (v || '').trim(); return x && x !== '-' ? x : ''; };
+      const isi = (setter: React.Dispatch<React.SetStateAction<string>>, nilai: string) => {
+        if (!nilai) return false;
+        setter((prev) => (timpa || !prev.trim() ? nilai : prev));
+        return true;
+      };
+      const sumber: string[] = [];
+      if (t) {
+        const jenis = triase?.triase_primer ? 'Triase Primer' : 'Triase Sekunder';
+        const ada = [
+          isi(setKeluhanUtama, bersih(t.keluhan_utama || t.anamnesa_singkat)),
+          isi(setTd, bersih(t.tekanan_darah)),
+          isi(setNadi, bersih(t.nadi)),
+          isi(setRr, bersih(t.pernapasan)),
+          isi(setSuhu, bersih(t.suhu)),
+          isi(setSpo, bersih(t.saturasi_o2)),
+        ].some(Boolean);
+        if (ada) sumber.push(`${jenis} (keluhan & TTV)`);
+      }
+      if (kep && !kep.error) {
+        const ada = [
+          !t || !bersih(t.keluhan_utama || t.anamnesa_singkat) ? isi(setKeluhanUtama, bersih(kep.keluhan_utama)) : false,
+          isi(setRpd, bersih(kep.rpd)),
+          isi(setRpo, bersih(kep.rpo)),
+        ].some(Boolean);
+        if (ada) sumber.push('Asesmen Awal Keperawatan (RPD/RPO)');
+      }
+      // RPD kunjungan terakhir — hanya kalau keperawatan kunjungan ini
+      // tidak punya RPD (RPD kunjungan sekarang lebih mutakhir).
+      if (!(kep && !kep.error && bersih(kep.rpd)) && isi(setRpd, bersih(rpdLalu?.rpd))) {
+        sumber.push(`kunjungan terakhir ${rpdLalu.tanggal} — ${rpdLalu.sumber} (RPD)`);
+      }
+      setInfoOtomatis(sumber.length ? sumber.join(' dan ') : null);
+      if (timpa && !sumber.length) {
+        Swal.fire({ icon: 'info', title: 'Tidak ada data', text: 'Triase, Asesmen Awal Keperawatan, dan RPD kunjungan sebelumnya belum ada.', confirmButtonColor: '#1AB1E5' });
+      }
+    } finally {
+      setMemuatOtomatis(false);
+    }
+  }, [patient?.no_rawat]);
+
+  // Otomatis saat modal dibuka (hanya mengisi kolom kosong).
+  React.useEffect(() => {
+    if (isOpen) void isiOtomatis(false);
+  }, [isOpen, isiOtomatis]);
+
   // Validasi urutan sama dgn BtnSimpanActionPerformed (RMPenilaianAwalMedisIGD.java).
   const validationError = (): string | null => {
     if (!dokterKode) return 'Dokter wajib dipilih';
@@ -285,6 +362,7 @@ export const ModalInputAwalMedisIGD: React.FC<ModalInputAwalMedisIGDProps> = ({ 
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Gagal menyimpan awal medis');
       Swal.fire({ icon: 'success', title: 'Berhasil', text: 'Awal medis berhasil disimpan', confirmButtonColor: '#1AB1E5' });
+      muatUlangSaranSoap();
       onSuccess?.();
       onClose();
     } catch (e) {
@@ -348,6 +426,28 @@ export const ModalInputAwalMedisIGD: React.FC<ModalInputAwalMedisIGDProps> = ({ 
         {/* Body — scrollable */}
         <div style={{ flex: 1, overflowY: 'auto', padding: 20, display: 'flex', flexDirection: 'column', gap: 20 }}>
 
+          {/* Info isi otomatis dari Triase / Asesmen Awal Keperawatan */}
+          {(infoOtomatis || memuatOtomatis) && (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '8px 12px', background: '#ecfdf5', border: '1px solid #6ee7b7', color: '#065f46', fontSize: 12 }}>
+              <span>
+                {memuatOtomatis && !infoOtomatis
+                  ? 'Memeriksa data Triase & Asesmen Keperawatan...'
+                  : <>Kolom kosong diisi otomatis dari <strong>{infoOtomatis}</strong>. Periksa kembali sebelum menyimpan.</>}
+              </span>
+              {infoOtomatis && (
+                <button
+                  type="button"
+                  onClick={() => void isiOtomatis(true)}
+                  disabled={memuatOtomatis}
+                  title="Timpa kolom dengan data Triase / Asesmen Keperawatan / RPD kunjungan terakhir"
+                  style={{ padding: '4px 10px', borderRadius: 0, border: '1px solid #059669', background: '#fff', color: '#065f46', cursor: memuatOtomatis ? 'default' : 'pointer', fontSize: 12, whiteSpace: 'nowrap' }}
+                >
+                  Isi ulang
+                </button>
+              )}
+            </div>
+          )}
+
           {/* Dokter + Anamnesis + Hubungan */}
           <div style={{ display: 'flex', gap: 16 }}>
             <div style={{ flex: 1.4 }}>
@@ -396,7 +496,7 @@ export const ModalInputAwalMedisIGD: React.FC<ModalInputAwalMedisIGDProps> = ({ 
             </div>
             <div style={{ flex: 1 }}>
               <label style={labelStyle}>Hubungan</label>
-              <input type="text" value={hubungan} onChange={(e) => setHubungan(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={30} placeholder="Hubungan dgn pasien..." style={inputStyle} />
+              <TextareaSaran multiline={false} saran={saran.hubungan} value={hubungan} onChange={setHubungan} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={30} placeholder="Hubungan dgn pasien..." style={inputStyle} />
             </div>
           </div>
 
@@ -404,31 +504,31 @@ export const ModalInputAwalMedisIGD: React.FC<ModalInputAwalMedisIGDProps> = ({ 
           <div style={{ display: 'flex', gap: 16 }}>
             <div style={{ flex: 1 }}>
               <label style={labelStyle}>Keluhan Utama</label>
-              <textarea value={keluhanUtama} onChange={(e) => setKeluhanUtama(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={2000} style={textareaStyle} />
+              <TextareaSaran saran={saran.keluhan_utama} value={keluhanUtama} onChange={setKeluhanUtama} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={2000} style={textareaStyle} />
             </div>
             <div style={{ flex: 1 }}>
               <label style={labelStyle}>Riwayat Penyakit Sekarang</label>
-              <textarea value={rps} onChange={(e) => setRps(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={2000} style={textareaStyle} />
+              <TextareaSaran saran={saran.rps} value={rps} onChange={setRps} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={2000} style={textareaStyle} />
             </div>
           </div>
           <div style={{ display: 'flex', gap: 16 }}>
             <div style={{ flex: 1 }}>
               <label style={labelStyle}>Riwayat Penyakit Keluarga</label>
-              <textarea value={rpk} onChange={(e) => setRpk(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={1000} style={textareaStyle} />
+              <TextareaSaran saran={saran.rpk} value={rpk} onChange={setRpk} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={1000} style={textareaStyle} />
             </div>
             <div style={{ flex: 1 }}>
               <label style={labelStyle}>Riwayat Penyakit Dahulu</label>
-              <textarea value={rpd} onChange={(e) => setRpd(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={1000} style={textareaStyle} />
+              <TextareaSaran saran={saran.rpd} value={rpd} onChange={setRpd} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={1000} style={textareaStyle} />
             </div>
           </div>
           <div style={{ display: 'flex', gap: 16 }}>
             <div style={{ flex: 1 }}>
               <label style={labelStyle}>Riwayat Penggunaan Obat</label>
-              <textarea value={rpo} onChange={(e) => setRpo(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={1000} style={textareaStyle} />
+              <TextareaSaran saran={saran.rpo} value={rpo} onChange={setRpo} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={1000} style={textareaStyle} />
             </div>
             <div style={{ flex: 1 }}>
               <label style={labelStyle}>Riwayat Alergi</label>
-              <input type="text" value={alergi} onChange={(e) => setAlergi(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={100} style={inputStyle} />
+              <TextareaSaran multiline={false} saran={saran.alergi} value={alergi} onChange={setAlergi} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={100} style={inputStyle} />
             </div>
           </div>
 
@@ -454,37 +554,37 @@ export const ModalInputAwalMedisIGD: React.FC<ModalInputAwalMedisIGDProps> = ({ 
             </div>
             <div>
               <label style={labelStyle}>GCS(E,V,M)</label>
-              <input type="text" value={gcs} onChange={(e) => setGcs(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={10} style={inputStyle} />
+              <TextareaSaran multiline={false} saran={saran.gcs} value={gcs} onChange={setGcs} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={10} style={inputStyle} />
             </div>
             <div>
               <label style={labelStyle}>TB (cm)</label>
-              <input type="text" value={tb} onChange={(e) => setTb(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={5} style={inputStyle} />
+              <TextareaSaran multiline={false} saran={saran.tb} value={tb} onChange={setTb} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={5} style={inputStyle} />
             </div>
             <div>
               <label style={labelStyle}>BB (Kg)</label>
-              <input type="text" value={bb} onChange={(e) => setBb(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={5} style={inputStyle} />
+              <TextareaSaran multiline={false} saran={saran.bb} value={bb} onChange={setBb} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={5} style={inputStyle} />
             </div>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 10 }}>
             <div>
               <label style={labelStyle}>TD (mmHg)</label>
-              <input type="text" value={td} onChange={(e) => setTd(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={8} style={inputStyle} />
+              <TextareaSaran multiline={false} saran={saran.td} value={td} onChange={setTd} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={8} style={inputStyle} />
             </div>
             <div>
               <label style={labelStyle}>Nadi (x/menit)</label>
-              <input type="text" value={nadi} onChange={(e) => setNadi(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={5} style={inputStyle} />
+              <TextareaSaran multiline={false} saran={saran.nadi} value={nadi} onChange={setNadi} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={5} style={inputStyle} />
             </div>
             <div>
               <label style={labelStyle}>RR (x/menit)</label>
-              <input type="text" value={rr} onChange={(e) => setRr(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={5} style={inputStyle} />
+              <TextareaSaran multiline={false} saran={saran.rr} value={rr} onChange={setRr} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={5} style={inputStyle} />
             </div>
             <div>
               <label style={labelStyle}>Suhu (°C)</label>
-              <input type="text" value={suhu} onChange={(e) => setSuhu(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={5} style={inputStyle} />
+              <TextareaSaran multiline={false} saran={saran.suhu} value={suhu} onChange={setSuhu} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={5} style={inputStyle} />
             </div>
             <div>
               <label style={labelStyle}>SpO2 (%)</label>
-              <input type="text" value={spo} onChange={(e) => setSpo(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={5} style={inputStyle} />
+              <TextareaSaran multiline={false} saran={saran.spo} value={spo} onChange={setSpo} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={5} style={inputStyle} />
             </div>
           </div>
 
@@ -570,7 +670,7 @@ export const ModalInputAwalMedisIGD: React.FC<ModalInputAwalMedisIGDProps> = ({ 
             </div>
             <div style={{ flex: 1 }}>
               <label style={labelStyle}>Ket. Pemeriksaan Fisik</label>
-              <textarea value={ketFisik} onChange={(e) => setKetFisik(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={5000} style={{ ...textareaStyle, minHeight: 176, height: '100%' }} />
+              <TextareaSaran wrapperStyle={{ height: '100%' }} saran={saran.ket_fisik} value={ketFisik} onChange={setKetFisik} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={5000} style={{ ...textareaStyle, minHeight: 176, height: '100%' }} />
             </div>
           </div>
 
@@ -580,30 +680,30 @@ export const ModalInputAwalMedisIGD: React.FC<ModalInputAwalMedisIGDProps> = ({ 
           </div>
           <div>
             <label style={labelStyle}>Keterangan</label>
-            <textarea value={ketLokalis} onChange={(e) => setKetLokalis(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={3000} style={textareaStyle} />
+            <TextareaSaran saran={saran.ket_lokalis} value={ketLokalis} onChange={setKetLokalis} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={3000} style={textareaStyle} />
           </div>
 
           <SectionTitle>IV. PEMERIKSAAN PENUNJANG</SectionTitle>
           <div style={{ display: 'flex', gap: 16 }}>
             <div style={{ flex: 1 }}>
               <label style={labelStyle}>EKG</label>
-              <textarea value={ekg} onChange={(e) => setEkg(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={3000} style={textareaStyle} />
+              <TextareaSaran saran={saran.ekg} value={ekg} onChange={setEkg} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={3000} style={textareaStyle} />
             </div>
             <div style={{ flex: 1 }}>
               <label style={labelStyle}>Radiologi</label>
-              <textarea value={rad} onChange={(e) => setRad(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} style={textareaStyle} />
+              <TextareaSaran saran={saran.rad} value={rad} onChange={setRad} onFocus={handleFieldFocus} onBlur={handleFieldBlur} style={textareaStyle} />
             </div>
             <div style={{ flex: 1 }}>
               <label style={labelStyle}>Laborat</label>
-              <textarea value={lab} onChange={(e) => setLab(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} style={textareaStyle} />
+              <TextareaSaran saran={saran.lab} value={lab} onChange={setLab} onFocus={handleFieldFocus} onBlur={handleFieldBlur} style={textareaStyle} />
             </div>
           </div>
 
           <SectionTitle>V. DIAGNOSIS/ASESMEN</SectionTitle>
-          <textarea value={diagnosis} onChange={(e) => setDiagnosis(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={500} style={textareaStyle} />
+          <TextareaSaran saran={saran.diagnosis} value={diagnosis} onChange={setDiagnosis} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={500} style={textareaStyle} />
 
           <SectionTitle>VI. TATALAKSANA</SectionTitle>
-          <textarea value={tata} onChange={(e) => setTata(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={5000} style={{ ...textareaStyle, minHeight: 120 }} />
+          <TextareaSaran saran={saran.tata} value={tata} onChange={setTata} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={5000} style={{ ...textareaStyle, minHeight: 120 }} />
         </div>
 
         {/* Footer — sticky */}

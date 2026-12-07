@@ -13,6 +13,7 @@ import { DiagnosaTab } from '../components/DiagnosaTab';
 import { CatatanDokterTab } from '../components/CatatanDokterTab';
 import { renderSoapCpptTable } from '../utils/soapCpptIgdDisplay';
 import { canAccessFeature } from '../utils/currentUser';
+import { useSaranSoap, muatUlangSaranSoap } from '../components/TextareaSaran';
 
 type SoapViewProps = {
   patient: any;
@@ -640,15 +641,21 @@ export const PemeriksaanView: React.FC<SoapViewProps> = ({ patient, onBack }) =>
   };
 
   // Filter history functions with smart prioritization
+  // Saran ketik = riwayat localStorage browser ini + riwayat SOAP dokter
+  // dari database (GET /api/soap/saran, urut terbanyak dipakai), supaya
+  // saran tetap ada di komputer/tablet mana pun dokter login.
+  const saranSoap = useSaranSoap(patient.kd_dokter);
+  const gabungSaran = (lokal: string[], db: string[]) => Array.from(new Set([...lokal, ...db]));
+
   const filterSubjective = (input: string) => {
     if (!input.trim()) {
-      setFilteredSubjective(subjectiveHistory.slice(0, 10));
+      setFilteredSubjective(gabungSaran(subjectiveHistory, saranSoap.keluhan).slice(0, 10));
       return;
     }
     const lowerInput = input.toLowerCase().trim();
     const startsWith: string[] = [];
     const contains: string[] = [];
-    subjectiveHistory.forEach(item => {
+    gabungSaran(subjectiveHistory, saranSoap.keluhan).forEach(item => {
       const lowerItem = item.toLowerCase();
       if (lowerItem.startsWith(lowerInput)) {
         startsWith.push(item);
@@ -661,13 +668,13 @@ export const PemeriksaanView: React.FC<SoapViewProps> = ({ patient, onBack }) =>
 
   const filterObjective = (input: string) => {
     if (!input.trim()) {
-      setFilteredObjective(objectiveHistory.slice(0, 10));
+      setFilteredObjective(gabungSaran(objectiveHistory, saranSoap.pemeriksaan).slice(0, 10));
       return;
     }
     const lowerInput = input.toLowerCase().trim();
     const startsWith: string[] = [];
     const contains: string[] = [];
-    objectiveHistory.forEach(item => {
+    gabungSaran(objectiveHistory, saranSoap.pemeriksaan).forEach(item => {
       const lowerItem = item.toLowerCase();
       if (lowerItem.startsWith(lowerInput)) {
         startsWith.push(item);
@@ -680,13 +687,13 @@ export const PemeriksaanView: React.FC<SoapViewProps> = ({ patient, onBack }) =>
 
   const filterAssessment = (input: string) => {
     if (!input.trim()) {
-      setFilteredAssessment(assessmentHistory.slice(0, 10));
+      setFilteredAssessment(gabungSaran(assessmentHistory, saranSoap.penilaian).slice(0, 10));
       return;
     }
     const lowerInput = input.toLowerCase().trim();
     const startsWith: string[] = [];
     const contains: string[] = [];
-    assessmentHistory.forEach(item => {
+    gabungSaran(assessmentHistory, saranSoap.penilaian).forEach(item => {
       const lowerItem = item.toLowerCase();
       if (lowerItem.startsWith(lowerInput)) {
         startsWith.push(item);
@@ -699,13 +706,13 @@ export const PemeriksaanView: React.FC<SoapViewProps> = ({ patient, onBack }) =>
 
   const filterPlanning = (input: string) => {
     if (!input.trim()) {
-      setFilteredPlanning(planningHistory.slice(0, 10));
+      setFilteredPlanning(gabungSaran(planningHistory, saranSoap.rtl).slice(0, 10));
       return;
     }
     const lowerInput = input.toLowerCase().trim();
     const startsWith: string[] = [];
     const contains: string[] = [];
-    planningHistory.forEach(item => {
+    gabungSaran(planningHistory, saranSoap.rtl).forEach(item => {
       const lowerItem = item.toLowerCase();
       if (lowerItem.startsWith(lowerInput)) {
         startsWith.push(item);
@@ -718,13 +725,13 @@ export const PemeriksaanView: React.FC<SoapViewProps> = ({ patient, onBack }) =>
 
   const filterInstruksi = (input: string) => {
     if (!input.trim()) {
-      setFilteredInstruksi(instruksiHistory.slice(0, 10));
+      setFilteredInstruksi(gabungSaran(instruksiHistory, saranSoap.instruksi).slice(0, 10));
       return;
     }
     const lowerInput = input.toLowerCase().trim();
     const startsWith: string[] = [];
     const contains: string[] = [];
-    instruksiHistory.forEach(item => {
+    gabungSaran(instruksiHistory, saranSoap.instruksi).forEach(item => {
       const lowerItem = item.toLowerCase();
       if (lowerItem.startsWith(lowerInput)) {
         startsWith.push(item);
@@ -737,13 +744,13 @@ export const PemeriksaanView: React.FC<SoapViewProps> = ({ patient, onBack }) =>
 
   const filterEvaluasi = (input: string) => {
     if (!input.trim()) {
-      setFilteredEvaluasi(evaluasiHistory.slice(0, 10));
+      setFilteredEvaluasi(gabungSaran(evaluasiHistory, saranSoap.evaluasi).slice(0, 10));
       return;
     }
     const lowerInput = input.toLowerCase().trim();
     const startsWith: string[] = [];
     const contains: string[] = [];
-    evaluasiHistory.forEach(item => {
+    gabungSaran(evaluasiHistory, saranSoap.evaluasi).forEach(item => {
       const lowerItem = item.toLowerCase();
       if (lowerItem.startsWith(lowerInput)) {
         startsWith.push(item);
@@ -1004,6 +1011,7 @@ export const PemeriksaanView: React.FC<SoapViewProps> = ({ patient, onBack }) =>
       // Save to history setelah berhasil submit
       if (form.subjective.trim()) {
         saveSubjectiveToHistory(form.subjective);
+        muatUlangSaranSoap(patient.kd_dokter);
       }
       if (form.objective.trim()) {
         saveObjectiveToHistory(form.objective);

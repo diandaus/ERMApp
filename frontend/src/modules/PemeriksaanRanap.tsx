@@ -12,6 +12,7 @@ import { ModalCariPegawai } from '../components/ModalCariPegawai';
 import { ResumeTab } from '../components/ResumeTab';
 import { useMediaQuery } from '../hooks/useBreakpoint';
 import { getCurrentUserNip } from '../utils/currentUser';
+import { useSaranSoap, muatUlangSaranSoap } from '../components/TextareaSaran';
 
 type RanapPatient = {
   no_rawat: string;
@@ -407,12 +408,16 @@ export const PemeriksaanRanapView: React.FC<PemeriksaanRanapProps> = ({ patient,
     setter([...starts, ...contains].slice(0, 10));
   };
 
-  const filterSubjective  = makeFilter(subjectiveHistory,  setFilteredSubjective);
-  const filterObjective   = makeFilter(objectiveHistory,   setFilteredObjective);
-  const filterAssessment  = makeFilter(assessmentHistory,  setFilteredAssessment);
-  const filterPlanning    = makeFilter(planningHistory,    setFilteredPlanning);
-  const filterInstruksi   = makeFilter(instruksiHistory,   setFilteredInstruksi);
-  const filterEvaluasi    = makeFilter(evaluasiHistory,    setFilteredEvaluasi);
+  // Saran ketik = riwayat localStorage browser ini + riwayat SOAP petugas
+  // dari database (GET /api/soap/saran, urut terbanyak dipakai).
+  const saranSoap = useSaranSoap(soapNip);
+  const gabungSaran = (lokal: string[], db: string[]) => Array.from(new Set([...lokal, ...db]));
+  const filterSubjective  = makeFilter(gabungSaran(subjectiveHistory, saranSoap.keluhan),     setFilteredSubjective);
+  const filterObjective   = makeFilter(gabungSaran(objectiveHistory,  saranSoap.pemeriksaan), setFilteredObjective);
+  const filterAssessment  = makeFilter(gabungSaran(assessmentHistory, saranSoap.penilaian),   setFilteredAssessment);
+  const filterPlanning    = makeFilter(gabungSaran(planningHistory,   saranSoap.rtl),         setFilteredPlanning);
+  const filterInstruksi   = makeFilter(gabungSaran(instruksiHistory,  saranSoap.instruksi),   setFilteredInstruksi);
+  const filterEvaluasi    = makeFilter(gabungSaran(evaluasiHistory,   saranSoap.evaluasi),    setFilteredEvaluasi);
   const filterTensi       = makeFilter(tensiHistory,       setFilteredTensi);
   const filterSuhu        = makeFilter(suhuHistory,        setFilteredSuhu);
   const filterNadi        = makeFilter(nadiHistory,        setFilteredNadi);
@@ -507,6 +512,7 @@ export const PemeriksaanRanapView: React.FC<PemeriksaanRanapProps> = ({ patient,
         [form.tinggi,     tinggiHistory,     setTinggiHistory,     'tinggi_history'],
         [form.berat,      beratHistory,      setBeratHistory,      'berat_history'],
       ].forEach(([v, h, s, k]) => pushHistory(v as string, h as string[], s as any, k as string));
+      muatUlangSaranSoap(soapNip);
 
       const result = await Swal.fire({
         icon: 'success',

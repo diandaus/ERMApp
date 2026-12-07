@@ -1,5 +1,6 @@
 import React from 'react';
 import Swal from 'sweetalert2';
+import { TextareaSaran, useSaran, muatUlangSaranSoap } from './TextareaSaran';
 
 type AppUser = {
   username: string;
@@ -293,6 +294,11 @@ export const ModalInputTriase: React.FC<ModalInputTriaseProps> = ({ isOpen, onCl
   const [sekunderNyeri, setSekunderNyeri] = React.useState('');
   const [sekunderPetugasNik, setSekunderPetugasNik] = React.useState('');
   const [sekunderPetugasNama, setSekunderPetugasNama] = React.useState('');
+  // Saran ketik/dropdown dari riwayat triase petugas tab yg aktif.
+  const saran = useSaran(
+    (jalurTriase === 'sekunder' ? sekunderPetugasNik : primerPetugasNik) || primerPetugasNik || sekunderPetugasNik,
+    'triase',
+  );
   const [planSekunder, setPlanSekunder] = React.useState(PLAN_SEKUNDER_OPTIONS[0]);
   const [sekunderTglTriase, setSekunderTglTriase] = React.useState(() => localDateStr());
   const [sekunderJamTriase, setSekunderJamTriase] = React.useState(() => localTimeStr());
@@ -524,6 +530,7 @@ export const ModalInputTriase: React.FC<ModalInputTriaseProps> = ({ isOpen, onCl
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Gagal menyimpan triase');
       Swal.fire({ icon: 'success', title: 'Berhasil', text: 'Triase berhasil disimpan', confirmButtonColor: '#1AB1E5' });
+      muatUlangSaranSoap();
       onSuccess?.();
       onClose();
     } catch (e) {
@@ -652,10 +659,11 @@ export const ModalInputTriase: React.FC<ModalInputTriaseProps> = ({ isOpen, onCl
             </div>
             <div style={{ flex: 1 }}>
               <label style={labelStyle}>Keterangan</label>
-              <input
-                type="text"
+              <TextareaSaran
+                multiline={false}
+                saran={saran.keterangan_kedatangan}
                 value={keteranganKedatangan}
-                onChange={(e) => setKeteranganKedatangan(e.target.value)}
+                onChange={setKeteranganKedatangan}
                 onFocus={handleFieldFocus}
                 onBlur={handleFieldBlur}
                 maxLength={100}
@@ -679,9 +687,10 @@ export const ModalInputTriase: React.FC<ModalInputTriaseProps> = ({ isOpen, onCl
               <div style={{ display: 'flex', gap: 16 }}>
                 <div style={{ flex: 1 }}>
                   <label style={labelStyle}>Keluhan Utama</label>
-                  <textarea
+                  <TextareaSaran
+                    saran={saran.keluhan}
                     value={keluhanUtama}
-                    onChange={(e) => setKeluhanUtama(e.target.value)}
+                    onChange={setKeluhanUtama}
                     onFocus={handleFieldFocus}
                     onBlur={handleFieldBlur}
                     maxLength={400}
@@ -704,27 +713,27 @@ export const ModalInputTriase: React.FC<ModalInputTriaseProps> = ({ isOpen, onCl
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 10 }}>
                 <div>
                   <label style={labelStyle}>Tensi</label>
-                  <input type="text" value={primerTensi} onChange={(e) => setPrimerTensi(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} placeholder="120/80" style={inputStyle} />
+                  <TextareaSaran multiline={false} saran={saran.tekanan_darah} value={primerTensi} onChange={setPrimerTensi} onFocus={handleFieldFocus} onBlur={handleFieldBlur} placeholder="120/80" style={inputStyle} />
                 </div>
                 <div>
                   <label style={labelStyle}>Nadi(/menit)</label>
-                  <input type="text" value={primerNadi} onChange={(e) => setPrimerNadi(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} style={inputStyle} />
+                  <TextareaSaran multiline={false} saran={saran.nadi} value={primerNadi} onChange={setPrimerNadi} onFocus={handleFieldFocus} onBlur={handleFieldBlur} style={inputStyle} />
                 </div>
                 <div>
                   <label style={labelStyle}>Respirasi(/menit)</label>
-                  <input type="text" value={primerRespirasi} onChange={(e) => setPrimerRespirasi(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} style={inputStyle} />
+                  <TextareaSaran multiline={false} saran={saran.pernapasan} value={primerRespirasi} onChange={setPrimerRespirasi} onFocus={handleFieldFocus} onBlur={handleFieldBlur} style={inputStyle} />
                 </div>
                 <div>
                   <label style={labelStyle}>Suhu (C)</label>
-                  <input type="text" value={primerSuhu} onChange={(e) => setPrimerSuhu(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} style={inputStyle} />
+                  <TextareaSaran multiline={false} saran={saran.suhu} value={primerSuhu} onChange={setPrimerSuhu} onFocus={handleFieldFocus} onBlur={handleFieldBlur} style={inputStyle} />
                 </div>
                 <div>
                   <label style={labelStyle}>Saturasi O²(%)</label>
-                  <input type="text" value={primerSaturasi} onChange={(e) => setPrimerSaturasi(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} style={inputStyle} />
+                  <TextareaSaran multiline={false} saran={saran.saturasi_o2} value={primerSaturasi} onChange={setPrimerSaturasi} onFocus={handleFieldFocus} onBlur={handleFieldBlur} style={inputStyle} />
                 </div>
                 <div>
                   <label style={labelStyle}>Nyeri</label>
-                  <input type="text" value={primerNyeri} onChange={(e) => setPrimerNyeri(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} style={inputStyle} />
+                  <TextareaSaran multiline={false} saran={saran.nyeri} value={primerNyeri} onChange={setPrimerNyeri} onFocus={handleFieldFocus} onBlur={handleFieldBlur} style={inputStyle} />
                 </div>
               </div>
 
@@ -748,10 +757,12 @@ export const ModalInputTriase: React.FC<ModalInputTriaseProps> = ({ isOpen, onCl
               <div style={{ display: 'flex', gap: 24, alignItems: 'center', justifyContent: 'space-between' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, width: 260 }}>
                   <label style={{ ...labelStyle, marginBottom: 0, whiteSpace: 'nowrap' }}>Catatan :</label>
-                  <input
-                    type="text"
+                  <TextareaSaran
+                    wrapperStyle={{ flex: 1 }}
+                    multiline={false}
+                    saran={saran.catatan}
                     value={catatanPrimer}
-                    onChange={(e) => setCatatanPrimer(e.target.value)}
+                    onChange={setCatatanPrimer}
                     onFocus={handleFieldFocus}
                     onBlur={handleFieldBlur}
                     maxLength={100}
@@ -805,9 +816,10 @@ export const ModalInputTriase: React.FC<ModalInputTriaseProps> = ({ isOpen, onCl
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <div>
                 <label style={labelStyle}>Anamnesa Singkat</label>
-                <textarea
+                <TextareaSaran
+                  saran={saran.keluhan}
                   value={anamnesaSingkat}
-                  onChange={(e) => setAnamnesaSingkat(e.target.value)}
+                  onChange={setAnamnesaSingkat}
                   onFocus={handleFieldFocus}
                   onBlur={handleFieldBlur}
                   maxLength={400}
@@ -820,27 +832,27 @@ export const ModalInputTriase: React.FC<ModalInputTriaseProps> = ({ isOpen, onCl
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 10 }}>
                 <div>
                   <label style={labelStyle}>Tensi</label>
-                  <input type="text" value={sekunderTensi} onChange={(e) => setSekunderTensi(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} placeholder="120/80" style={inputStyle} />
+                  <TextareaSaran multiline={false} saran={saran.tekanan_darah} value={sekunderTensi} onChange={setSekunderTensi} onFocus={handleFieldFocus} onBlur={handleFieldBlur} placeholder="120/80" style={inputStyle} />
                 </div>
                 <div>
                   <label style={labelStyle}>Nadi(/menit)</label>
-                  <input type="text" value={sekunderNadi} onChange={(e) => setSekunderNadi(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} style={inputStyle} />
+                  <TextareaSaran multiline={false} saran={saran.nadi} value={sekunderNadi} onChange={setSekunderNadi} onFocus={handleFieldFocus} onBlur={handleFieldBlur} style={inputStyle} />
                 </div>
                 <div>
                   <label style={labelStyle}>Respirasi(/menit)</label>
-                  <input type="text" value={sekunderRespirasi} onChange={(e) => setSekunderRespirasi(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} style={inputStyle} />
+                  <TextareaSaran multiline={false} saran={saran.pernapasan} value={sekunderRespirasi} onChange={setSekunderRespirasi} onFocus={handleFieldFocus} onBlur={handleFieldBlur} style={inputStyle} />
                 </div>
                 <div>
                   <label style={labelStyle}>Suhu (C)</label>
-                  <input type="text" value={sekunderSuhu} onChange={(e) => setSekunderSuhu(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} style={inputStyle} />
+                  <TextareaSaran multiline={false} saran={saran.suhu} value={sekunderSuhu} onChange={setSekunderSuhu} onFocus={handleFieldFocus} onBlur={handleFieldBlur} style={inputStyle} />
                 </div>
                 <div>
                   <label style={labelStyle}>Saturasi O²(%)</label>
-                  <input type="text" value={sekunderSaturasi} onChange={(e) => setSekunderSaturasi(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} style={inputStyle} />
+                  <TextareaSaran multiline={false} saran={saran.saturasi_o2} value={sekunderSaturasi} onChange={setSekunderSaturasi} onFocus={handleFieldFocus} onBlur={handleFieldBlur} style={inputStyle} />
                 </div>
                 <div>
                   <label style={labelStyle}>Nyeri</label>
-                  <input type="text" value={sekunderNyeri} onChange={(e) => setSekunderNyeri(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} style={inputStyle} />
+                  <TextareaSaran multiline={false} saran={saran.nyeri} value={sekunderNyeri} onChange={setSekunderNyeri} onFocus={handleFieldFocus} onBlur={handleFieldBlur} style={inputStyle} />
                 </div>
               </div>
 
@@ -867,10 +879,12 @@ export const ModalInputTriase: React.FC<ModalInputTriaseProps> = ({ isOpen, onCl
               <div style={{ display: 'flex', gap: 24, alignItems: 'center', justifyContent: 'space-between' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, width: 260 }}>
                   <label style={{ ...labelStyle, marginBottom: 0, whiteSpace: 'nowrap' }}>Catatan :</label>
-                  <input
-                    type="text"
+                  <TextareaSaran
+                    wrapperStyle={{ flex: 1 }}
+                    multiline={false}
+                    saran={saran.catatan}
                     value={catatanSekunder}
-                    onChange={(e) => setCatatanSekunder(e.target.value)}
+                    onChange={setCatatanSekunder}
                     onFocus={handleFieldFocus}
                     onBlur={handleFieldBlur}
                     maxLength={100}

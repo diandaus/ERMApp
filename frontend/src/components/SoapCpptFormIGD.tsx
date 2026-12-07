@@ -1,6 +1,7 @@
 import React from 'react';
 import Swal from 'sweetalert2';
 import { ModalCariPegawai } from './ModalCariPegawai';
+import { TextareaSaran, useSaranSoap, muatUlangSaranSoap } from './TextareaSaran';
 
 type AppUser = {
   username: string;
@@ -17,6 +18,9 @@ type AppUser = {
 type SoapPrefill = {
   mode: 'edit' | 'copy';
   signal: number;
+  // true = Copy dari card "Kunjungan Terakhir": Tanggal/Jam & Petugas form
+  // TIDAK ditimpa (tetap waktu & petugas sekarang, bukan kunjungan lama).
+  pertahankanWaktu?: boolean;
   item: {
     tgl_perawatan: string; // "DD/MM/YYYY" (lihat getPemeriksaanRalan di backend)
     jam_rawat: string; // "HH:MM:SS"
@@ -34,7 +38,24 @@ interface SoapCpptFormIGDProps {
   prefill?: SoapPrefill | null;
   // lanjutResep=true saat user klik "Lanjutkan Input Resep" di dialog sukses.
   onSaved?: (lanjutResep?: boolean) => void;
+  // Tombol "Riwayat Pasien" — dibuka oleh PemeriksaanIGD (RiwayatModal).
+  onRiwayat?: () => void;
 }
+
+// actionBtn — PERSIS soapActionBtn di Pemeriksaan.tsx (baris tombol
+// Simpan/Clear/... tab SOAP Poli): radius 0, fontSize 12.
+const actionBtn = (bg: string, disabled?: boolean): React.CSSProperties => ({
+  padding: '8px 16px', borderRadius: 0, border: 'none',
+  background: disabled ? '#9ca3af' : bg, color: '#fff',
+  cursor: disabled ? 'not-allowed' : 'pointer', fontSize: 12, fontWeight: 400,
+  display: 'flex', alignItems: 'center', gap: 6,
+});
+
+// Nilai triase "-"/kosong dianggap tidak diisi (Khanza menyimpan "-").
+const isiTriase = (v?: string) => {
+  const t = (v || '').trim();
+  return t && t !== '-' ? t : '';
+};
 
 // Enum PERSIS kolom pemeriksaan_ralan.kesadaran (DESCRIBE, dicek langsung
 // ke DB) — tabel yg sama dipakai SOAP Poli (Pemeriksaan.tsx), IGD reuse
@@ -84,7 +105,7 @@ const StepperIcon: React.FC = () => (
 // di seluruh backend, jadi TIDAK ADA endpoint/tabel baru. Validasi wajib
 // (keluhan/pemeriksaan/penilaian/nip) PERSIS binding:"required" di handler
 // POST /api/pemeriksaan/soap (backend/main.go).
-export const SoapCpptFormIGD: React.FC<SoapCpptFormIGDProps> = ({ patient, user, prefill, onSaved }) => {
+export const SoapCpptFormIGD: React.FC<SoapCpptFormIGDProps> = ({ patient, user, prefill, onSaved, onRiwayat }) => {
   const [tglPerawatan, setTglPerawatan] = React.useState(() => localDateStr());
   const [jamRawat, setJamRawat] = React.useState(() => localTimeStr());
   // true saat form diisi dari klik "Edit" (bukan "Copy") — Simpan jadi PUT,
@@ -116,15 +137,24 @@ export const SoapCpptFormIGD: React.FC<SoapCpptFormIGDProps> = ({ patient, user,
   const [evaluasi, setEvaluasi] = React.useState('');
 
   const [saving, setSaving] = React.useState(false);
+  const [loadingTriase, setLoadingTriase] = React.useState(false);
+  // Saran ketik dari riwayat SOAP petugas terpilih (lihat TextareaSaran).
+  const saran = useSaranSoap(petugasNip);
 
   // Petugas default = user yang login, persis pola Dokter/Petugas IGD di
   // ModalInputTriase.tsx — tetap bisa dikoreksi manual lewat ModalCariPegawai.
-  React.useEffect(() => {
-    if (user?.username) {
+  // Role "admin" DIKECUALIKAN (sama dgn modal Triase/Awal Medis/Awal
+  // Keperawatan): admin yg login → kolom Petugas kosong, wajib dipilih.
+  const isiPetugasDefault = React.useCallback(() => {
+    if (user?.username && user.role !== 'admin') {
       setPetugasNip(user.username);
       setPetugasNama(user.full_name || '');
+    } else {
+      setPetugasNip('');
+      setPetugasNama('');
     }
   }, [user]);
+  React.useEffect(() => { isiPetugasDefault(); }, [isiPetugasDefault]);
 
   const resetForm = () => {
     setTglPerawatan(localDateStr());
@@ -134,6 +164,62 @@ export const SoapCpptFormIGD: React.FC<SoapCpptFormIGDProps> = ({ patient, user,
     setSpo2(''); setGcs(''); setKesadaran(KESADARAN_OPTIONS[0]); setAlergi(''); setLingkarPerut('');
     setPenilaian(''); setRtl(''); setInstruksi(''); setEvaluasi('');
     setIsEditMode(false);
+    // Kembalikan Petugas ke akun login (setelah Edit baris lain petugasnya
+    // ikut item yg diedit — jangan terbawa ke entri berikutnya).
+    isiPetugasDefault();
+  };
+
+  // Copy dari Triase — isi form dari data triase IGD kunjungan ini (primer
+  // atau sekunder) supaya dokter tidak mengetik ulang: Subjektif = keluhan
+  // utama/anamnesa singkat; TTV (TD, suhu, nadi, RR, SpO2); Objektif =
+  // ringkasan zona/kasus/nyeri + hasil pengkajian skala. Hanya field yg
+  // ada isinya di triase yg menimpa form; Tanggal/Jam/Petugas tidak
+  // diubah. Triase tidak menyimpan diagnosa, jadi Asesmen tetap diisi dokter.
+  const copyDariTriase = async () => {
+    if (!patient?.no_rawat) return;
+    setLoadingTriase(true);
+    try {
+      const res = await fetch(`/api/triase-igd/${patient.no_rawat}`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Gagal memuat data triase');
+      const t = data.triase_primer || data.triase_sekunder;
+      if (!t) {
+        Swal.fire({ icon: 'info', title: 'Belum ada triase', text: 'Data triase untuk kunjungan ini belum diinput.', confirmButtonColor: '#1AB1E5' });
+        return;
+      }
+      const jenis = data.triase_primer ? 'Primer' : 'Sekunder';
+
+      const keluhanTriase = isiTriase(t.keluhan_utama || t.anamnesa_singkat);
+      if (keluhanTriase) setKeluhan(keluhanTriase);
+      if (isiTriase(t.tekanan_darah)) setTensi(isiTriase(t.tekanan_darah));
+      if (isiTriase(t.suhu)) setSuhuTubuh(isiTriase(t.suhu));
+      if (isiTriase(t.nadi)) setNadi(isiTriase(t.nadi));
+      if (isiTriase(t.pernapasan)) setRespirasi(isiTriase(t.pernapasan));
+      if (isiTriase(t.saturasi_o2)) setSpo2(isiTriase(t.saturasi_o2));
+
+      // Objektif: ringkasan triase + pengkajian per skala (skala1..skala5).
+      const baris: string[] = [];
+      const zona = isiTriase(t.plan);
+      baris.push(`Triase ${jenis}${zona ? ` - ${zona}` : ''}`);
+      if (isiTriase(t.macam_kasus)) baris.push(`Kasus: ${isiTriase(t.macam_kasus)}`);
+      if (isiTriase(t.nyeri)) baris.push(`Nyeri: ${isiTriase(t.nyeri)}`);
+      for (const k of ['skala1', 'skala2', 'skala3', 'skala4', 'skala5']) {
+        for (const grp of (t[k] || []) as Array<{ nama_pemeriksaan: string; details: Array<Record<string, string>> }>) {
+          const hasil = (grp.details || [])
+            .map((d) => Object.entries(d).find(([key]) => key.startsWith('pengkajian'))?.[1] || '')
+            .filter(Boolean);
+          if (hasil.length) baris.push(`${grp.nama_pemeriksaan}: ${hasil.join(', ')}`);
+        }
+      }
+      if (isiTriase(t.catatan)) baris.push(`Catatan: ${isiTriase(t.catatan)}`);
+      setPemeriksaan(baris.join('\n'));
+
+      Swal.fire({ icon: 'success', title: 'Berhasil!', text: `Data Triase ${jenis} berhasil di-copy ke form`, timer: 2000, showConfirmButton: false });
+    } catch (e) {
+      Swal.fire({ icon: 'error', title: 'Gagal', text: e instanceof Error ? e.message : 'Gagal memuat data triase', confirmButtonColor: '#1AB1E5' });
+    } finally {
+      setLoadingTriase(false);
+    }
   };
 
   // Konsumsi prefill dari SoapCpptDisplay (klik Edit/Copy) — signal
@@ -144,10 +230,12 @@ export const SoapCpptFormIGD: React.FC<SoapCpptFormIGDProps> = ({ patient, user,
     if (!prefill || prefill.signal === prevPrefillSignalRef.current) return;
     prevPrefillSignalRef.current = prefill.signal;
     const item = prefill.item;
-    setTglPerawatan(ddmmyyyyToIso(item.tgl_perawatan));
-    setJamRawat(hhmmssToHhmm(item.jam_rawat));
-    setPetugasNip(item.nip || '');
-    setPetugasNama(item.nama || '');
+    if (!prefill.pertahankanWaktu) {
+      setTglPerawatan(ddmmyyyyToIso(item.tgl_perawatan));
+      setJamRawat(hhmmssToHhmm(item.jam_rawat));
+      setPetugasNip(item.nip || '');
+      setPetugasNama(item.nama || '');
+    }
     setSuhuTubuh(item.suhu_tubuh || '');
     setTensi(item.tensi || '');
     setNadi(item.nadi || '');
@@ -246,6 +334,7 @@ export const SoapCpptFormIGD: React.FC<SoapCpptFormIGDProps> = ({ patient, user,
         },
       });
       resetForm();
+      muatUlangSaranSoap(petugasNip);
       onSaved?.(result.isConfirmed);
     } catch (e) {
       Swal.fire({ icon: 'error', title: 'Gagal', text: e instanceof Error ? e.message : 'Terjadi kesalahan saat menyimpan', confirmButtonColor: '#1AB1E5' });
@@ -298,51 +387,51 @@ export const SoapCpptFormIGD: React.FC<SoapCpptFormIGDProps> = ({ patient, user,
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div>
             <label style={labelStyle}>Keluhan</label>
-            <textarea value={keluhan} onChange={(e) => setKeluhan(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={2000} style={textareaStyle} />
+            <TextareaSaran saran={saran.keluhan} value={keluhan} onChange={setKeluhan} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={2000} style={textareaStyle} />
           </div>
 
           <div>
             <label style={labelStyle}>Pemeriksaan</label>
-            <textarea value={pemeriksaan} onChange={(e) => setPemeriksaan(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={2000} style={textareaStyle} />
+            <TextareaSaran saran={saran.pemeriksaan} value={pemeriksaan} onChange={setPemeriksaan} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={2000} style={textareaStyle} />
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10 }}>
             <div>
               <label style={labelStyle}>Tensi</label>
-              <input type="text" value={tensi} onChange={(e) => setTensi(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} placeholder="120/80" maxLength={8} style={inputStyle} />
+              <TextareaSaran multiline={false} saran={saran.tensi} value={tensi} onChange={setTensi} onFocus={handleFieldFocus} onBlur={handleFieldBlur} placeholder="120/80" maxLength={8} style={inputStyle} />
             </div>
             <div>
               <label style={labelStyle}>Nadi</label>
-              <input type="text" value={nadi} onChange={(e) => setNadi(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={3} style={inputStyle} />
+              <TextareaSaran multiline={false} saran={saran.nadi} value={nadi} onChange={setNadi} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={3} style={inputStyle} />
             </div>
             <div>
               <label style={labelStyle}>Suhu</label>
-              <input type="text" value={suhuTubuh} onChange={(e) => setSuhuTubuh(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={5} style={inputStyle} />
+              <TextareaSaran multiline={false} saran={saran.suhu_tubuh} value={suhuTubuh} onChange={setSuhuTubuh} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={5} style={inputStyle} />
             </div>
             <div>
               <label style={labelStyle}>Respirasi</label>
-              <input type="text" value={respirasi} onChange={(e) => setRespirasi(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={3} style={inputStyle} />
+              <TextareaSaran multiline={false} saran={saran.respirasi} value={respirasi} onChange={setRespirasi} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={3} style={inputStyle} />
             </div>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 10 }}>
             <div>
               <label style={labelStyle}>SpO2</label>
-              <input type="text" value={spo2} onChange={(e) => setSpo2(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={3} style={inputStyle} />
+              <TextareaSaran multiline={false} saran={saran.spo2} value={spo2} onChange={setSpo2} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={3} style={inputStyle} />
             </div>
             <div>
               <label style={labelStyle}>L.P. (cm)</label>
-              <input type="text" value={lingkarPerut} onChange={(e) => setLingkarPerut(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={5} style={inputStyle} />
+              <TextareaSaran multiline={false} saran={saran.lingkar_perut} value={lingkarPerut} onChange={setLingkarPerut} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={5} style={inputStyle} />
             </div>
             <div>
               <label style={labelStyle}>GCS</label>
-              <input type="text" value={gcs} onChange={(e) => setGcs(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={10} style={inputStyle} />
+              <TextareaSaran multiline={false} saran={saran.gcs} value={gcs} onChange={setGcs} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={10} style={inputStyle} />
             </div>
             <div>
               <label style={labelStyle}>BB (Kg)</label>
-              <input type="text" value={berat} onChange={(e) => setBerat(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={5} style={inputStyle} />
+              <TextareaSaran multiline={false} saran={saran.berat} value={berat} onChange={setBerat} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={5} style={inputStyle} />
             </div>
             <div>
               <label style={labelStyle}>TB (cm)</label>
-              <input type="text" value={tinggi} onChange={(e) => setTinggi(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={5} style={inputStyle} />
+              <TextareaSaran multiline={false} saran={saran.tinggi} value={tinggi} onChange={setTinggi} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={5} style={inputStyle} />
             </div>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10 }}>
@@ -357,7 +446,7 @@ export const SoapCpptFormIGD: React.FC<SoapCpptFormIGDProps> = ({ patient, user,
             </div>
             <div>
               <label style={labelStyle}>Alergi</label>
-              <input type="text" value={alergi} onChange={(e) => setAlergi(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={80} style={inputStyle} />
+              <TextareaSaran multiline={false} saran={saran.alergi} value={alergi} onChange={setAlergi} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={80} style={inputStyle} />
             </div>
           </div>
         </div>
@@ -366,36 +455,38 @@ export const SoapCpptFormIGD: React.FC<SoapCpptFormIGDProps> = ({ patient, user,
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div>
             <label style={labelStyle}>Asesmen</label>
-            <textarea value={penilaian} onChange={(e) => setPenilaian(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={2000} style={textareaStyle} />
+            <TextareaSaran saran={saran.penilaian} value={penilaian} onChange={setPenilaian} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={2000} style={textareaStyle} />
           </div>
 
           <div>
             <label style={labelStyle}>Planning</label>
-            <textarea value={rtl} onChange={(e) => setRtl(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={2000} style={textareaStyle} />
+            <TextareaSaran saran={saran.rtl} value={rtl} onChange={setRtl} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={2000} style={textareaStyle} />
           </div>
 
           <div>
             <label style={labelStyle}>Instruksi/Implementasi</label>
-            <textarea value={instruksi} onChange={(e) => setInstruksi(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={2000} style={textareaStyle} />
+            <TextareaSaran saran={saran.instruksi} value={instruksi} onChange={setInstruksi} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={2000} style={textareaStyle} />
           </div>
 
           <div>
             <label style={labelStyle}>Evaluasi</label>
-            <textarea value={evaluasi} onChange={(e) => setEvaluasi(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={2000} style={{ ...textareaStyle, minHeight: 50 }} />
+            <TextareaSaran saran={saran.evaluasi} value={evaluasi} onChange={setEvaluasi} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={2000} style={{ ...textareaStyle, minHeight: 50 }} />
           </div>
         </div>
       </div>
 
-      <button
-        type="button"
-        onClick={handleSimpan}
-        disabled={saving}
-        style={{ padding: '10px 16px', borderRadius: 0, border: 'none', background: saving ? '#9ca3af' : '#1AB1E5', color: '#fff', cursor: saving ? 'not-allowed' : 'pointer', fontSize: 14, fontWeight: 400 }}
-        onMouseOver={(e) => { if (!saving) e.currentTarget.style.background = '#0891B2'; }}
-        onMouseOut={(e) => { if (!saving) e.currentTarget.style.background = '#1AB1E5'; }}
-      >
-        {saving ? 'Menyimpan...' : isEditMode ? 'Update SOAP/CPPT' : 'Simpan SOAP/CPPT'}
-      </button>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <button type="button" onClick={handleSimpan} disabled={saving} style={actionBtn('#1AB1E5', saving)}>
+          {saving ? 'Menyimpan...' : isEditMode ? 'Update SOAP/CPPT' : 'Simpan SOAP/CPPT'}
+        </button>
+        <button type="button" onClick={resetForm} style={actionBtn('#6b7280')}>Clear</button>
+        <button type="button" onClick={copyDariTriase} disabled={loadingTriase || isEditMode} title={isEditMode ? 'Tidak tersedia saat mode edit' : 'Isi form dari data Triase IGD'} style={actionBtn('#6b7280', loadingTriase || isEditMode)}>
+          {loadingTriase ? 'Memuat Triase...' : 'Copy dari Triase'}
+        </button>
+        {onRiwayat && (
+          <button type="button" onClick={onRiwayat} style={actionBtn('#6b7280')}>Riwayat Pasien</button>
+        )}
+      </div>
 
       <ModalCariPegawai
         isOpen={showCariPetugas}

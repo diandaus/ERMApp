@@ -46,6 +46,9 @@ export type SoapCpptTableActions = {
   onEdit: (item: any) => void;
   onCopy: (item: any) => void;
   onDelete: (item: any) => void;
+  // Opsional: false → Edit & Hapus disembunyikan utk baris tsb (Copy tetap
+  // ada). Dipakai IGD: non-admin hanya boleh ubah SOAP miliknya sendiri.
+  bolehUbah?: (item: any) => boolean;
 };
 
 // Tombol disatukan jadi satu strip (segmented, solid fill + font putih —
@@ -79,13 +82,16 @@ export const renderSoapCpptTable = (list: any[], actions?: SoapCpptTableActions)
             {(d.keluhan || actions) && (
               <tr>
                 <td style={cellStyle}>
-                  {actions && (
-                    <div style={{ display: 'flex' }}>
-                      <button type="button" onClick={() => actions.onEdit(d)} title="Edit" style={actionBtnStyle('#f59e0b', true, false)}>Edit</button>
-                      <button type="button" onClick={() => actions.onCopy(d)} title="Copy ke form (entri baru)" style={actionBtnStyle('#2563eb', false, false)}>Copy</button>
-                      <button type="button" onClick={() => actions.onDelete(d)} title="Hapus" style={actionBtnStyle('#ef4444', false, true)}>Hapus</button>
-                    </div>
-                  )}
+                  {actions && (() => {
+                    const boleh = actions.bolehUbah ? actions.bolehUbah(d) : true;
+                    return (
+                      <div style={{ display: 'flex' }}>
+                        {boleh && <button type="button" onClick={() => actions.onEdit(d)} title="Edit" style={actionBtnStyle('#f59e0b', true, false)}>Edit</button>}
+                        <button type="button" onClick={() => actions.onCopy(d)} title="Copy ke form (entri baru)" style={actionBtnStyle('#2563eb', !boleh, !boleh)}>Copy</button>
+                        {boleh && <button type="button" onClick={() => actions.onDelete(d)} title="Hapus" style={actionBtnStyle('#ef4444', false, true)}>Hapus</button>}
+                      </div>
+                    );
+                  })()}
                 </td>
                 <td colSpan={2} style={cellStyle}>Subjek</td>
                 <td colSpan={8} style={cellStyle}>: {d.keluhan || '-'}</td>

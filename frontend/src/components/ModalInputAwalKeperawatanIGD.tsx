@@ -1,5 +1,6 @@
 import React from 'react';
 import Swal from 'sweetalert2';
+import { TextareaSaran, useSaran, muatUlangSaranSoap } from './TextareaSaran';
 
 type AppUser = {
   username: string;
@@ -228,6 +229,8 @@ export const ModalInputAwalKeperawatanIGD: React.FC<ModalInputAwalKeperawatanIGD
   // dipakai getSignerEmail/ModalCariPegawai di seluruh app ini).
   const [petugasNip, setPetugasNip] = React.useState('');
   const [petugasNama, setPetugasNama] = React.useState('');
+  // Saran ketik/dropdown dari riwayat Asesmen Awal Keperawatan IGD petugas ini.
+  const saran = useSaran(petugasNip, 'awal_keperawatan');
   const [petugasResults, setPetugasResults] = React.useState<PegawaiResult[]>([]);
   const [showPetugasDropdown, setShowPetugasDropdown] = React.useState(false);
   const petugasFieldRef = React.useRef<HTMLDivElement>(null);
@@ -353,6 +356,9 @@ export const ModalInputAwalKeperawatanIGD: React.FC<ModalInputAwalKeperawatanIGD
   const filteredRencanaList = cascadedRencanaList.filter((r) => r.rencana_keperawatan.toLowerCase().includes(rencanaKeyword.trim().toLowerCase()));
 
   const [saving, setSaving] = React.useState(false);
+  // Keterangan sumber isi otomatis (null = tidak ada data yg bisa diambil).
+  const [infoOtomatis, setInfoOtomatis] = React.useState<string | null>(null);
+  const [memuatOtomatis, setMemuatOtomatis] = React.useState(false);
 
   // Petugas default = user yang login — PERSIS pola ModalInputTriase.tsx
   // (langsung percaya user.full_name, TANPA verifikasi ke tabel petugas
@@ -403,6 +409,65 @@ export const ModalInputAwalKeperawatanIGD: React.FC<ModalInputAwalKeperawatanIGD
     setPetugasNama(p.nama);
     setShowPetugasDropdown(false);
   };
+
+  // Isi otomatis — pakai ulang data yg sudah diinput di kunjungan ini:
+  //   Asesmen Awal Medis IGD → Keluhan Utama, RPD, RPO
+  //   Triase IGD             → Keluhan Utama (bila awal medis belum ada)
+  //   Kunjungan terakhir     → RPD (bila awal medis belum ada; /api/riwayat-rpd)
+  // timpa=false (otomatis saat modal dibuka) hanya mengisi kolom KOSONG;
+  // timpa=true (tombol "Isi ulang") menimpa dgn data sumber.
+  const isiOtomatis = React.useCallback(async (timpa: boolean) => {
+    const noRawat = patient?.no_rawat;
+    if (!noRawat) return;
+    setMemuatOtomatis(true);
+    try {
+      const ambilJson = async (url: string) => {
+        try {
+          const r = await fetch(url);
+          return r.ok ? await r.json() : null;
+        } catch { return null; }
+      };
+      const [medisRaw, triase, rpdLalu] = await Promise.all([
+        ambilJson(`/api/asuhan-medis-igd/${noRawat}`),
+        ambilJson(`/api/triase-igd/${noRawat}`),
+        ambilJson(`/api/riwayat-rpd/${noRawat}`),
+      ]);
+      const medis = Array.isArray(medisRaw) ? medisRaw[0] : medisRaw && !medisRaw.error ? medisRaw : null;
+      const t = triase?.triase_primer || triase?.triase_sekunder || null;
+      const bersih = (v?: string) => { const x = (v || '').trim(); return x && x !== '-' ? x : ''; };
+      const isi = (setter: React.Dispatch<React.SetStateAction<string>>, nilai: string) => {
+        if (!nilai) return false;
+        setter((prev) => (timpa || !prev.trim() ? nilai : prev));
+        return true;
+      };
+      const sumber: string[] = [];
+      if (medis) {
+        const ada = [
+          isi(setKeluhanUtama, bersih(medis.keluhan_utama)),
+          isi(setRpd, bersih(medis.rpd)),
+          isi(setRpo, bersih(medis.rpo)),
+        ].some(Boolean);
+        if (ada) sumber.push(`Asesmen Awal Medis${medis.nm_dokter ? ` (${medis.nm_dokter})` : ''}`);
+      }
+      if (!bersih(medis?.keluhan_utama) && t && isi(setKeluhanUtama, bersih(t.keluhan_utama || t.anamnesa_singkat))) {
+        sumber.push(`${triase?.triase_primer ? 'Triase Primer' : 'Triase Sekunder'} (keluhan)`);
+      }
+      if (!bersih(medis?.rpd) && isi(setRpd, bersih(rpdLalu?.rpd))) {
+        sumber.push(`kunjungan terakhir ${rpdLalu.tanggal} — ${rpdLalu.sumber} (RPD)`);
+      }
+      setInfoOtomatis(sumber.length ? sumber.join(', ') : null);
+      if (timpa && !sumber.length) {
+        Swal.fire({ icon: 'info', title: 'Tidak ada data', text: 'Asesmen Awal Medis, Triase, dan RPD kunjungan sebelumnya belum ada.', confirmButtonColor: '#1AB1E5' });
+      }
+    } finally {
+      setMemuatOtomatis(false);
+    }
+  }, [patient?.no_rawat]);
+
+  // Otomatis saat modal dibuka (hanya mengisi kolom kosong).
+  React.useEffect(() => {
+    if (isOpen) void isiOtomatis(false);
+  }, [isOpen, isiOtomatis]);
 
   React.useEffect(() => {
     if (isOpen) {
@@ -540,6 +605,7 @@ export const ModalInputAwalKeperawatanIGD: React.FC<ModalInputAwalKeperawatanIGD
       if (!res.ok) throw new Error(data.error || 'Gagal menyimpan awal keperawatan');
       Swal.fire({ icon: 'success', title: 'Berhasil', text: 'Awal keperawatan berhasil disimpan', confirmButtonColor: '#1AB1E5' });
       resetForm();
+      muatUlangSaranSoap();
       onSuccess?.();
       onClose();
     } catch (e) {
@@ -603,6 +669,28 @@ export const ModalInputAwalKeperawatanIGD: React.FC<ModalInputAwalKeperawatanIGD
         {/* Body — scrollable */}
         <div style={{ flex: 1, overflowY: 'auto', padding: 20, display: 'flex', flexDirection: 'column', gap: 10 }}>
 
+          {/* Info isi otomatis dari Asesmen Awal Medis / Triase / kunjungan terakhir */}
+          {(infoOtomatis || memuatOtomatis) && (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '8px 12px', background: '#ecfdf5', border: '1px solid #6ee7b7', color: '#065f46', fontSize: 12 }}>
+              <span>
+                {memuatOtomatis && !infoOtomatis
+                  ? 'Memeriksa data Asesmen Awal Medis & Triase...'
+                  : <>Kolom kosong diisi otomatis dari <strong>{infoOtomatis}</strong>. Periksa kembali sebelum menyimpan.</>}
+              </span>
+              {infoOtomatis && (
+                <button
+                  type="button"
+                  onClick={() => void isiOtomatis(true)}
+                  disabled={memuatOtomatis}
+                  title="Timpa kolom dengan data Asesmen Awal Medis / Triase / RPD kunjungan terakhir"
+                  style={{ padding: '4px 10px', borderRadius: 0, border: '1px solid #059669', background: '#fff', color: '#065f46', cursor: memuatOtomatis ? 'default' : 'pointer', fontSize: 12, whiteSpace: 'nowrap' }}
+                >
+                  Isi ulang
+                </button>
+              )}
+            </div>
+          )}
+
           {/* Petugas + Informasi — sebaris (label sejajar field, "Label :
               ( ... )"), PERSIS pola "Dokter/Petugas IGD :" +
               "Tgl.Triase :" di ModalInputTriase.tsx (beda dari label block
@@ -661,17 +749,17 @@ export const ModalInputAwalKeperawatanIGD: React.FC<ModalInputAwalKeperawatanIGD
           <div style={{ display: 'flex', gap: 16 }}>
             <div style={{ flex: 1 }}>
               <label style={labelStyle}>Keluhan Utama</label>
-              <textarea value={keluhanUtama} onChange={(e) => setKeluhanUtama(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={2000} style={textareaStyle} />
+              <TextareaSaran saran={saran.keluhan_utama} value={keluhanUtama} onChange={setKeluhanUtama} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={2000} style={textareaStyle} />
             </div>
             <div style={{ flex: 1 }}>
               <label style={labelStyle}>Riwayat Penggunaan Obat</label>
-              <textarea value={rpo} onChange={(e) => setRpo(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={2000} style={textareaStyle} />
+              <TextareaSaran saran={saran.rpo} value={rpo} onChange={setRpo} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={2000} style={textareaStyle} />
             </div>
           </div>
           <div style={{ display: 'flex', gap: 16 }}>
             <div style={{ flex: 1 }}>
               <label style={labelStyle}>Riwayat Penyakit Dahulu</label>
-              <textarea value={rpd} onChange={(e) => setRpd(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={2000} style={textareaStyle} />
+              <TextareaSaran saran={saran.rpd} value={rpd} onChange={setRpd} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={2000} style={textareaStyle} />
             </div>
             <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 10, marginTop: 22 }}>
               <div style={{ display: 'flex', gap: 20, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -808,7 +896,7 @@ export const ModalInputAwalKeperawatanIGD: React.FC<ModalInputAwalKeperawatanIGD
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <label style={{ ...labelStyle, marginBottom: 0, lineHeight: '26px' }}>Waktu / Durasi :</label>
-                  <input type="text" value={durasi} onChange={(e) => setDurasi(e.target.value)} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={25} style={{ ...inputStyle, width: 100, flexShrink: 0 }} />
+                  <TextareaSaran multiline={false} saran={saran.durasi} value={durasi} onChange={setDurasi} onFocus={handleFieldFocus} onBlur={handleFieldBlur} maxLength={25} style={{ ...inputStyle, width: 100, flexShrink: 0 }} />
                   <span style={{ fontSize: 12, color: '#374151', lineHeight: '26px' }}>Menit</span>
                 </div>
               </div>

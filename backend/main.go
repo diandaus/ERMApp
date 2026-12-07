@@ -3582,6 +3582,8 @@ func main() {
 	// Triase IGD endpoint
 	r.GET("/api/triase-igd/*no_rawat", getTriaseIGD(db))
 	r.GET("/api/triase-igd-macam-kasus", getMasterTriaseMacamKasus(db))
+	r.GET("/api/soap/saran", getSoapSaran(db))
+	r.GET("/api/riwayat-rpd/*no_rawat", getRiwayatRpdTerakhir(db))
 	r.GET("/api/triase-igd-skala/:n", getMasterTriaseSkala(db))
 	r.POST("/api/triase-igd/simpan", saveTriaseIGD(db))
 

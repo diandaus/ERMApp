@@ -8,6 +8,7 @@ import { ModalInputTriase } from '../components/ModalInputTriase';
 import { ModalInputAwalMedisIGD } from '../components/ModalInputAwalMedisIGD';
 import { ModalInputAwalKeperawatanIGD } from '../components/ModalInputAwalKeperawatanIGD';
 import { SoapCpptFormIGD } from '../components/SoapCpptFormIGD';
+import { KartuKunjunganTerakhir } from '../components/KartuKunjunganTerakhir';
 import { ResepTab } from '../components/ResepTab';
 import { RiwayatModal } from '../components/RiwayatModal';
 import { renderTriasePrimer, renderTriaseSekunder } from '../utils/triaseIgdDisplay';
@@ -1078,7 +1079,9 @@ const SoapCpptDisplay: React.FC<{
   onEdit: (item: SoapRalanItem) => void;
   onCopy: (item: SoapRalanItem) => void;
   onDeleted: () => void;
-}> = ({ noRawat, refreshKey, onEdit, onCopy, onDeleted }) => {
+  // false → Edit/Hapus baris disembunyikan (non-admin: hanya SOAP sendiri).
+  bolehUbah?: (item: SoapRalanItem) => boolean;
+}> = ({ noRawat, refreshKey, onEdit, onCopy, onDeleted, bolehUbah }) => {
   const [list, setList] = React.useState<SoapRalanItem[] | null>(null);
   const [loading, setLoading] = React.useState(false);
 
@@ -1096,6 +1099,7 @@ const SoapCpptDisplay: React.FC<{
   // Baris tabel simpan tgl_perawatan sbg "DD/MM/YYYY" (lihat
   // getPemeriksaanRalan di backend), jadi dikonversi dulu ke YYYY-MM-DD.
   const handleDelete = async (item: SoapRalanItem) => {
+    if (bolehUbah && !bolehUbah(item)) return;
     const result = await Swal.fire({
       title: 'Yakin ingin menghapus?',
       text: 'Data SOAP ini akan dihapus secara permanen',
@@ -1139,7 +1143,7 @@ const SoapCpptDisplay: React.FC<{
 
   return (
     <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 0, overflow: 'hidden' }}>
-      {renderSoapCpptTable(list, { onEdit, onCopy, onDelete: handleDelete })}
+      {renderSoapCpptTable(list, { onEdit, onCopy, onDelete: handleDelete, bolehUbah })}
     </div>
   );
 };
@@ -1161,8 +1165,14 @@ export const PemeriksaanIGDView: React.FC<PemeriksaanIGDProps> = ({ patient, onB
   // SoapCpptDisplay) — dikonsumsi SoapCpptFormIGD utk prefill form.
   // `signal` unik (Date.now()) supaya klik Edit/Copy berulang pada item
   // yg SAMA tetap memicu efek prefill (bukan cuma dibanding object ref).
-  const [soapPrefill, setSoapPrefill] = React.useState<{ mode: 'edit' | 'copy'; signal: number; item: SoapRalanItem } | null>(null);
+  const [soapPrefill, setSoapPrefill] = React.useState<{ mode: 'edit' | 'copy'; signal: number; pertahankanWaktu?: boolean; item: SoapRalanItem } | null>(null);
   const [showRiwayatModal, setShowRiwayatModal] = React.useState(false);
+  // Hak ubah SOAP/CPPT: admin boleh Edit/Hapus semua baris; selain admin
+  // HANYA baris yg petugasnya (nip) = akun yg login. Copy tetap utk semua.
+  const bolehUbahSoap = React.useCallback(
+    (item: SoapRalanItem) => user?.role === 'admin' || (!!user?.username && item.nip === user.username),
+    [user],
+  );
   const triaseTte = useTriaseTte(patient.no_rawat, triaseRefreshKey, patient);
   const awalMedisTte = useAwalMedisTte(patient.no_rawat, awalMedisRefreshKey, patient);
   const { isCompact } = useBreakpoint();
@@ -1426,11 +1436,13 @@ export const PemeriksaanIGDView: React.FC<PemeriksaanIGDProps> = ({ patient, onB
               </div>
             )}
             {activeTab === 'soap' && (
+              <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start' }}>
               <div style={{ width: '70%', display: 'flex', flexDirection: 'column', gap: 16 }}>
                 <SoapCpptFormIGD
                   patient={patient}
                   user={user}
                   prefill={soapPrefill}
+                  onRiwayat={() => setShowRiwayatModal(true)}
                   onSaved={(lanjutResep) => {
                     setSoapCpptRefreshKey((k) => k + 1);
                     if (lanjutResep) {
@@ -1442,10 +1454,34 @@ export const PemeriksaanIGDView: React.FC<PemeriksaanIGDProps> = ({ patient, onB
                 <SoapCpptDisplay
                   noRawat={patient.no_rawat}
                   refreshKey={soapCpptRefreshKey}
-                  onEdit={(item) => setSoapPrefill({ mode: 'edit', item, signal: Date.now() })}
+                  onEdit={(item) => {
+                    if (!bolehUbahSoap(item)) return;
+                    setSoapPrefill({ mode: 'edit', item, signal: Date.now() });
+                  }}
+                  bolehUbah={bolehUbahSoap}
                   onCopy={(item) => setSoapPrefill({ mode: 'copy', item, signal: Date.now() })}
                   onDeleted={() => setSoapCpptRefreshKey((k) => k + 1)}
                 />
+              </div>
+
+              {/* Sidebar 30% — Card "Riwayat Kunjungan Terakhir", PERSIS
+                  Pemeriksaan.tsx (Poli). Copy = isi form tanpa Planning,
+                  Tanggal/Jam & Petugas tetap (pertahankanWaktu). */}
+              <div style={{ width: '30%', flexShrink: 0 }}>
+                <KartuKunjunganTerakhir
+                  noRkmMedis={patient.no_rkm_medis}
+                  onCopy={(item) => {
+                    setSoapPrefill({ mode: 'copy', pertahankanWaktu: true, signal: Date.now(), item: { ...item, rtl: '' } as SoapRalanItem });
+                    Swal.fire({
+                      icon: 'success',
+                      title: 'Berhasil!',
+                      text: 'Data SOAPIE berhasil di-copy ke form pemeriksaan',
+                      timer: 2000,
+                      showConfirmButton: false,
+                    });
+                  }}
+                />
+              </div>
               </div>
             )}
             {activeTab === 'resep' && (
