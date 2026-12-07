@@ -24,6 +24,12 @@ type DashboardStats struct {
 	KunjunganHariIni  int `json:"kunjungan_hari_ini"`
 	KunjunganBulanIni int `json:"kunjungan_bulan_ini"`
 	KunjunganTahunIni int `json:"kunjungan_tahun_ini"`
+	// Pembanding utk tren di kartu ringkasan — periode SEBANDING (bukan
+	// periode penuh): kemarin; bulan lalu tgl 1 s/d tanggal yg sama;
+	// tahun lalu 1 Jan s/d tanggal yg sama.
+	KunjunganKemarin   int `json:"kunjungan_kemarin"`
+	KunjunganBulanLalu int `json:"kunjungan_bulan_lalu"`
+	KunjunganTahunLalu int `json:"kunjungan_tahun_lalu"`
 
 	CaraBayarPoliHariIni   []CaraBayarSlice `json:"cara_bayar_poli_hari_ini"`
 	CaraBayarPoliBulanIni  []CaraBayarSlice `json:"cara_bayar_poli_bulan_ini"`
@@ -130,6 +136,27 @@ func getDashboardStats(db *sql.DB) gin.HandlerFunc {
 		if err := db.QueryRow(tahunQuery, tahunArgs...).Scan(&stats.KunjunganTahunIni); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal hitung kunjungan tahun ini: " + err.Error()})
 			return
+		}
+
+		// Pembanding tren (gagal hitung → 0, kartu tetap tampil tanpa tren).
+		pembanding := []struct {
+			kondisi string
+			dst     *int
+		}{
+			{"tgl_registrasi = CURDATE() - INTERVAL 1 DAY", &stats.KunjunganKemarin},
+			{"tgl_registrasi BETWEEN DATE_FORMAT(CURDATE() - INTERVAL 1 MONTH, '%Y-%m-01') AND CURDATE() - INTERVAL 1 MONTH", &stats.KunjunganBulanLalu},
+			{"tgl_registrasi BETWEEN DATE_FORMAT(CURDATE() - INTERVAL 1 YEAR, '%Y-01-01') AND CURDATE() - INTERVAL 1 YEAR", &stats.KunjunganTahunLalu},
+		}
+		for _, p := range pembanding {
+			q := "SELECT COUNT(*) FROM reg_periksa WHERE " + p.kondisi
+			args := []interface{}{}
+			if dokterPresent {
+				q += dokterFilter
+				args = append(args, kdDokter)
+			}
+			if err := db.QueryRow(q, args...).Scan(p.dst); err != nil {
+				*p.dst = 0
+			}
 		}
 
 		// Cara bayar dihitung utk 3 periode (hari ini/bulan ini/tahun ini) x

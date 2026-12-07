@@ -12,6 +12,10 @@ type DashboardStats = {
   kunjungan_hari_ini: number;
   kunjungan_bulan_ini: number;
   kunjungan_tahun_ini: number;
+  // Pembanding tren (periode sebanding, lihat dashboard_handler.go).
+  kunjungan_kemarin?: number;
+  kunjungan_bulan_lalu?: number;
+  kunjungan_tahun_lalu?: number;
   cara_bayar_poli_hari_ini: { label: string; total: number }[];
   cara_bayar_poli_bulan_ini: { label: string; total: number }[];
   cara_bayar_poli_tahun_ini: { label: string; total: number }[];
@@ -57,17 +61,51 @@ function getCaraBayarColors(data: { label: string; total: number }[]): string[] 
   });
 }
 
-const StatCard: React.FC<{ label: string; value: number; icon: React.ReactNode; color: string }> = ({ label, value, icon, color }) => (
-  <div style={{ flex: 1, background: '#F9FAFB', borderRadius: 12, padding: 20, display: 'flex', alignItems: 'center', gap: 16 }}>
-    <div style={{ width: 48, height: 48, borderRadius: 10, background: color, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-      {icon}
+// StatCard — kartu ringkasan: ikon dalam lingkaran berwarna muda, label,
+// angka besar, lalu tren vs periode pembanding ("↑ +20% dari kemarin").
+// Naik = hijau tosca, turun = merah, sama = abu-abu.
+const StatCard: React.FC<{
+  label: string;
+  value: number;
+  pembanding?: number;
+  teksPembanding: string; // mis. "dari kemarin"
+  icon: React.ReactNode;
+  color: string; // warna ikon
+  tint: string; // latar lingkaran ikon
+}> = ({ label, value, pembanding, teksPembanding, icon, color, tint }) => {
+  let tren: React.ReactNode = null;
+  if (pembanding !== undefined) {
+    const selisih = value - pembanding;
+    if (selisih === 0) {
+      tren = <span style={{ color: '#6b7280' }}>— sama {teksPembanding.replace(/^dari /, 'dengan ')}</span>;
+    } else {
+      const naik = selisih > 0;
+      const warna = naik ? '#0d9488' : '#dc2626';
+      // Pembanding 0 → persen tak terdefinisi, tampilkan selisih absolut.
+      const angka = pembanding > 0
+        ? `${naik ? '+' : '−'}${Math.round((Math.abs(selisih) / pembanding) * 100)}%`
+        : `${naik ? '+' : '−'}${Math.abs(selisih).toLocaleString('id-ID')}`;
+      tren = (
+        <>
+          <span style={{ color: warna, fontWeight: 500 }}>{naik ? '↑' : '↓'} {angka}</span>
+          <span style={{ color: '#4b5563' }}> {teksPembanding}</span>
+        </>
+      );
+    }
+  }
+  return (
+    <div style={{ flex: '1 1 260px', minWidth: 240, background: '#ffffff', borderRadius: 16, padding: '22px 24px', border: '1px solid #e5e7eb', display: 'flex', alignItems: 'center', gap: 22 }}>
+      <div style={{ width: 64, height: 64, borderRadius: '50%', background: tint, color, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+        {icon}
+      </div>
+      <div style={{ minWidth: 0 }}>
+        <div style={{ fontSize: 14, color: '#374151' }}>{label}</div>
+        <div style={{ fontSize: 30, fontWeight: 700, color: '#0f172a', lineHeight: 1.25, margin: '2px 0 4px' }}>{value.toLocaleString('id-ID')}</div>
+        {tren && <div style={{ fontSize: 13 }}>{tren}</div>}
+      </div>
     </div>
-    <div style={{ minWidth: 0 }}>
-      <div style={{ fontSize: 24, fontWeight: 700, color: '#111827', lineHeight: 1.2 }}>{value.toLocaleString('id-ID')}</div>
-      <div style={{ fontSize: 12, color: '#6b7280' }}>{label}</div>
-    </div>
-  </div>
-);
+  );
+};
 
 // DonutChart — SVG murni ala "gauge ring": cincin tebal ujung membulat
 // dgn celah antar-slice, dikelilingi garis-garis tick putus-putus, teks
@@ -170,7 +208,7 @@ const CaraBayarCard: React.FC<{ title: string; byPeriode: Record<Periode, { labe
         const totalData = data.reduce((sum, d) => sum + d.total, 0);
         const colors = getCaraBayarColors(data);
         return (
-          <div key={p.key} style={{ flex: '1 1 240px', minWidth: 220, background: '#F9FAFB', borderRadius: 12, padding: 20, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
+          <div key={p.key} style={{ flex: '1 1 240px', minWidth: 220, background: '#ffffff', borderRadius: 12, padding: 20, border: '1px solid #e5e7eb', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
             <div style={{ fontSize: 13, fontWeight: 400, color: '#374151' }}>{p.label}</div>
             <DonutChart data={data} total={totalData} size={170} />
             <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: '8px 16px', width: '100%' }}>
@@ -248,22 +286,31 @@ export const DashboardView: React.FC<{ user: DashboardUser }> = ({ user }) => {
       {/* Kunjungan Pasien */}
       <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
         <StatCard
-          label="Kunjungan Pasien Hari Ini"
+          label="Kunjungan Hari Ini"
           value={stats?.kunjungan_hari_ini || 0}
-          color="#1AB1E5"
-          icon={<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>}
+          pembanding={stats?.kunjungan_kemarin}
+          teksPembanding="dari kemarin"
+          color="#0891B2"
+          tint="#e0f2fe"
+          icon={<svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="7" r="4" /><path d="M1 20c0-3.9 3.6-6.5 8-6.5 1.3 0 2.5.2 3.6.6A6 6 0 0 0 11 18.5c0 .5.1 1 .2 1.5H2a1 1 0 0 1-1-1z" /><path d="M17 13a1 1 0 0 1 1 1v2.5h2.5a1 1 0 1 1 0 2H18V21a1 1 0 1 1-2 0v-2.5h-2.5a1 1 0 1 1 0-2H16V14a1 1 0 0 1 1-1z" /></svg>}
         />
         <StatCard
-          label="Kunjungan Pasien Bulan Ini"
+          label="Kunjungan Bulan Ini"
           value={stats?.kunjungan_bulan_ini || 0}
-          color="#f59e0b"
-          icon={<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>}
+          pembanding={stats?.kunjungan_bulan_lalu}
+          teksPembanding="dari bulan lalu"
+          color="#d97706"
+          tint="#fef3c7"
+          icon={<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg>}
         />
         <StatCard
-          label="Kunjungan Pasien Tahun Ini"
+          label="Kunjungan Tahun Ini"
           value={stats?.kunjungan_tahun_ini || 0}
-          color="#10b981"
-          icon={<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"></path></svg>}
+          pembanding={stats?.kunjungan_tahun_lalu}
+          teksPembanding="dari tahun lalu"
+          color="#059669"
+          tint="#d1fae5"
+          icon={<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 17 9 11 13 15 21 7" /><polyline points="15 7 21 7 21 13" /></svg>}
         />
       </div>
 

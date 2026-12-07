@@ -6,11 +6,12 @@ import { OrthancBridgingView } from './OrthancBridging';
 
 type BridgingTab = 'bpjs' | 'satu-sehat' | 'orthanc' | 'peruri';
 
-const TABS: { key: BridgingTab; label: string; icon: string }[] = [
-  { key: 'bpjs', label: 'BPJS', icon: '🏥' },
-  { key: 'satu-sehat', label: 'Satu Sehat', icon: '🏛️' },
-  { key: 'orthanc', label: 'Orthanc', icon: '🩻' },
-  { key: 'peruri', label: 'Peruri', icon: '🔏' },
+// Logo resmi tiap layanan — file statis di frontend/public/logos/bridging/.
+const TABS: { key: BridgingTab; label: string; logo: string }[] = [
+  { key: 'bpjs', label: 'BPJS Kesehatan', logo: '/logos/bridging/bpjs.png' },
+  { key: 'satu-sehat', label: 'Satu Sehat', logo: '/logos/bridging/satu-sehat.png' },
+  { key: 'orthanc', label: 'Orthanc', logo: '/logos/bridging/orthanc.png' },
+  { key: 'peruri', label: 'Peruri', logo: '/logos/bridging/peruri.png' },
 ];
 
 export const BridgingView: React.FC = () => {
@@ -48,102 +49,50 @@ export const BridgingView: React.FC = () => {
     );
   }
 
-  // Grid kartu — persis pola halaman Menu Utama (default_card.md), bisa
-  // bertambah kartu lain nanti tinggal tambah entri di array TABS.
+  // Grid menu langsung di kartu besar konten aplikasi (App.tsx) — tanpa
+  // kartu abu-abu/putih bertingkat spt dulu; judul "Bridging" sudah ada
+  // di breadcrumb navbar. Tambah menu: cukup tambah entri di array TABS.
   return (
     <div
       style={{
-        background: '#F3F4F6',
-        borderRadius: 20,
-        padding: '35px 6px 6px 6px',
-        position: 'relative',
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))',
+        gap: 16,
       }}
     >
-      <div
-        style={{
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          right: 0,
-          padding: '12px 20px',
-          color: '#000000',
-          fontSize: 13,
-          fontWeight: 400,
-        }}
-      >
-        Bridging
-      </div>
-
-      <div
-        style={{
-          background: '#ffffff',
-          borderRadius: 16,
-          border: '1px solid #d1d5db',
-          padding: 12,
-        }}
-      >
-        <div
+      {TABS.map((tab) => (
+        <button
+          key={tab.key}
+          type="button"
+          onClick={() => setActiveTab(tab.key)}
+          className="bridging-tile"
           style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(88px, 1fr))',
-            gap: 4,
+            padding: 14,
+            borderRadius: 14,
+            border: '1px solid #e5e7eb',
+            background: '#ffffff',
+            cursor: 'pointer',
+            textAlign: 'center',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 10,
           }}
         >
-          {TABS.map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => setActiveTab(tab.key)}
-              style={{
-                padding: '14px 8px 10px',
-                borderRadius: 12,
-                border: 'none',
-                background: 'transparent',
-                cursor: 'pointer',
-                textAlign: 'center',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: 7,
-                transition: 'background 0.15s ease',
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.background = '#f3f4f6';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.background = 'transparent';
-              }}
-            >
-              <div
-                style={{
-                  width: 52,
-                  height: 52,
-                  borderRadius: 14,
-                  background: '#f3f4f6',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: 26,
-                  flexShrink: 0,
-                }}
-              >
-                {tab.icon}
-              </div>
-              <div
-                style={{
-                  fontSize: 11,
-                  fontWeight: 500,
-                  color: '#111827',
-                  lineHeight: 1.35,
-                  wordBreak: 'break-word',
-                }}
-              >
-                {tab.label}
-              </div>
-            </button>
-          ))}
-        </div>
-      </div>
+          <div style={{ width: '100%', height: 84, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <img
+              src={tab.logo}
+              alt={tab.label}
+              style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }}
+            />
+          </div>
+          <div style={{ fontSize: 13, fontWeight: 500, color: '#111827' }}>{tab.label}</div>
+        </button>
+      ))}
+      <style>{`
+        .bridging-tile { transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease; }
+        .bridging-tile:hover { border-color: #1AB1E5; box-shadow: 0 4px 14px rgba(26, 177, 229, 0.15); transform: translateY(-1px); }
+      `}</style>
     </div>
   );
 };

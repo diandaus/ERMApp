@@ -710,9 +710,12 @@ export const App: React.FC = () => {
       {/* Sidebar 2901,2996*/}
       <aside
         style={{
-          width: !isCompact && desktopSidebarCollapsed ? 0 : 230,
+          // border-box: padding termasuk dlm lebar & tinggi 100vh — dulu
+          // padding menambah tinggi sidebar shg seluruh halaman bisa
+          // ter-scroll ±30px (header ikut terpotong).
+          boxSizing: 'border-box',
+          width: !isCompact && desktopSidebarCollapsed ? 0 : 248,
           background: '#ffffff',
-          borderRight: !isCompact && desktopSidebarCollapsed ? 'none' : '1px solid #eef0f2',
           color: '#374151',
           display: 'flex',
           flexDirection: 'column',
@@ -733,6 +736,10 @@ export const App: React.FC = () => {
             : {
                 position: 'sticky' as const,
                 top: 0,
+                // Tanpa border — pemisah dgn konten pakai bayangan halus ke
+                // kanan; zIndex di atas header supaya bayangannya tidak tertutup.
+                zIndex: 20,
+                boxShadow: desktopSidebarCollapsed ? 'none' : '4px 0 16px rgba(15, 23, 42, 0.06)',
                 transition: 'width 0.2s ease, padding 0.2s ease'
               })
         }}
@@ -1243,11 +1250,12 @@ export const App: React.FC = () => {
         >
           <div
             style={{
-              background: '#ffffff',
+              // Dashboard: tanpa kotak putih pembungkus — tiap kartunya
+              // langsung di atas latar halaman. Menu lain tetap dibungkus.
+              ...(activeMenu === 'dashboard'
+                ? { background: 'transparent', padding: 0, boxShadow: 'none', border: 'none' }
+                : { background: '#ffffff', padding: 24, boxShadow: '0 1px 3px rgba(16, 24, 40, 0.06)', border: '1px solid #eef0f2' }),
               borderRadius: 12,
-              padding: 24,
-              boxShadow: '0 1px 3px rgba(16, 24, 40, 0.06)',
-              border: '1px solid #eef0f2',
               height: 'calc(100vh - 96px)',
               overflowY: 'auto',
               boxSizing: 'border-box'

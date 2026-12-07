@@ -720,7 +720,9 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
             <thead style={{ position: 'sticky', top: 0, background: '#f3f4f6', zIndex: 1 }}>
               <tr>
-                <th style={{ padding: '8px', textAlign: 'left', borderBottom: '2px solid #e5e7eb' }}>No. Rawat</th>
+                {/* width 1% + nowrap → kolom selebar isinya saja, supaya Nama
+                    Pasien tidak terdorong jauh (sisa lebar tabel ke kolom lain). */}
+                <th style={{ padding: '8px', textAlign: 'left', borderBottom: '2px solid #e5e7eb', width: '1%', whiteSpace: 'nowrap' }}>No. Rawat</th>
                 <th style={{ padding: '8px', textAlign: 'left', borderBottom: '2px solid #e5e7eb' }}>Nama Pasien</th>
                 <th style={{ padding: '8px', textAlign: 'left', borderBottom: '2px solid #e5e7eb' }}>No. RM</th>
                 <th style={{ padding: '8px', textAlign: 'left', borderBottom: '2px solid #e5e7eb' }}>Tgl. Registrasi</th>
