@@ -41,6 +41,8 @@ export type Patient = {
   status_bayar: string;
   no_sep: string | null;
   no_kartu: string | null;
+  // true = kunjungan IGD ini sudah lanjut Rawat Inap (backend getRegistrasiList).
+  dirawat?: boolean;
 };
 
 type Poli = {
@@ -495,7 +497,7 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
                 padding: '6px 14px',
                 borderRadius: 8,
                 border: 'none',
-                background: '#2563eb',
+                background: '#1AB1E5',
                 color: '#ffffff',
                 cursor: 'pointer',
                 fontSize: 12,
@@ -521,7 +523,7 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
                     icon: 'warning',
                     title: 'Peringatan',
                     text: 'Silakan pilih pasien terlebih dahulu',
-                    confirmButtonColor: '#2563eb'
+                    confirmButtonColor: '#1AB1E5'
                   });
                   return;
                 }
@@ -553,7 +555,7 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
                     icon: 'warning',
                     title: 'Peringatan',
                     text: 'Silakan pilih pasien terlebih dahulu',
-                    confirmButtonColor: '#2563eb'
+                    confirmButtonColor: '#1AB1E5'
                   });
                   return;
                 }
@@ -574,14 +576,14 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
                     const res = await fetch(`/api/registrasi/${selectedPatient.no_rawat}`, { method: 'DELETE' });
                     const data = await res.json();
                     if (!res.ok) {
-                      Swal.fire({ icon: 'error', title: 'Gagal', text: data.error || 'Gagal menghapus data', confirmButtonColor: '#2563eb' });
+                      Swal.fire({ icon: 'error', title: 'Gagal', text: data.error || 'Gagal menghapus data', confirmButtonColor: '#1AB1E5' });
                       return;
                     }
-                    Swal.fire({ icon: 'success', title: 'Berhasil', text: 'Data registrasi berhasil dihapus', confirmButtonColor: '#2563eb' });
+                    Swal.fire({ icon: 'success', title: 'Berhasil', text: 'Data registrasi berhasil dihapus', confirmButtonColor: '#1AB1E5' });
                     fetchPatients();
                     setSelectedPatient(null);
                   } catch {
-                    Swal.fire({ icon: 'error', title: 'Error', text: 'Terjadi kesalahan saat menghapus', confirmButtonColor: '#2563eb' });
+                    Swal.fire({ icon: 'error', title: 'Error', text: 'Terjadi kesalahan saat menghapus', confirmButtonColor: '#1AB1E5' });
                   }
                 }
               }}
@@ -720,10 +722,9 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
               <tr>
                 <th style={{ padding: '8px', textAlign: 'left', borderBottom: '2px solid #e5e7eb' }}>No. Rawat</th>
                 <th style={{ padding: '8px', textAlign: 'left', borderBottom: '2px solid #e5e7eb' }}>Nama Pasien</th>
+                <th style={{ padding: '8px', textAlign: 'left', borderBottom: '2px solid #e5e7eb' }}>No. RM</th>
                 <th style={{ padding: '8px', textAlign: 'left', borderBottom: '2px solid #e5e7eb' }}>Tgl. Registrasi</th>
                 <th style={{ padding: '8px', textAlign: 'left', borderBottom: '2px solid #e5e7eb' }}>Jam</th>
-                <th style={{ padding: '8px', textAlign: 'left', borderBottom: '2px solid #e5e7eb' }}>No. RM</th>
-                <th style={{ padding: '8px', textAlign: 'left', borderBottom: '2px solid #e5e7eb' }}>Poli</th>
                 <th style={{ padding: '8px', textAlign: 'left', borderBottom: '2px solid #e5e7eb' }}>Dokter</th>
                 <th style={{ padding: '8px', textAlign: 'left', borderBottom: '2px solid #e5e7eb' }}>Jenis Bayar</th>
                 <th style={{ padding: '8px', textAlign: 'left', borderBottom: '2px solid #e5e7eb' }}>Status</th>
@@ -732,19 +733,19 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={9} style={{ padding: '24px', textAlign: 'center', color: '#6b7280' }}>
+                  <td colSpan={8} style={{ padding: '24px', textAlign: 'center', color: '#6b7280' }}>
                     Memuat data...
                   </td>
                 </tr>
               ) : error ? (
                 <tr>
-                  <td colSpan={9} style={{ padding: '24px', textAlign: 'center', color: '#dc2626' }}>
+                  <td colSpan={8} style={{ padding: '24px', textAlign: 'center', color: '#dc2626' }}>
                     {error}
                   </td>
                 </tr>
               ) : patients.length === 0 ? (
                 <tr>
-                  <td colSpan={9} style={{ padding: '24px', textAlign: 'center', color: '#6b7280' }}>
+                  <td colSpan={8} style={{ padding: '24px', textAlign: 'center', color: '#6b7280' }}>
                     Tidak ada data registrasi
                   </td>
                 </tr>
@@ -770,13 +771,13 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
                         setSelectedPatient(patient);
                       }}
                       style={{
-                        background: isSelected ? '#dbeafe' : baseBg,
+                        background: isSelected ? '#e0f2fe' : baseBg,
                         cursor: 'pointer',
                         transition: 'background 0.2s'
                       }}
                       onMouseEnter={(e) => {
                         if (!isSelected) {
-                          e.currentTarget.style.background = '#fef3c7';
+                          e.currentTarget.style.background = '#f0f9ff';
                         }
                       }}
                       onMouseLeave={(e) => {
@@ -795,16 +796,16 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
                           style={{
                             padding: '4px 8px',
                             borderRadius: 2,
-                            border: '1px solid #2563eb',
-                            background: '#2563eb',
+                            border: '1px solid #1AB1E5',
+                            background: '#1AB1E5',
                             color: '#ffffff',
                             cursor: 'pointer',
                             fontSize: 11,
                             fontWeight: 600,
                             transition: 'all 0.2s ease'
                           }}
-                          onMouseEnter={(e) => { e.currentTarget.style.background = '#1d4ed8'; }}
-                          onMouseLeave={(e) => { e.currentTarget.style.background = '#2563eb'; }}
+                          onMouseEnter={(e) => { e.currentTarget.style.background = '#0891B2'; }}
+                          onMouseLeave={(e) => { e.currentTarget.style.background = '#1AB1E5'; }}
                         >
                           {patient.no_rawat}
                         </button>
@@ -814,17 +815,14 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
                           {patient.nm_pasien} <span style={{ color: '#6b7280' }}>({patient.umur})</span>
                         </div>
                       </td>
+                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', fontSize: 12, fontWeight: 600, color: '#1AB1E5' }}>
+                        {patient.no_rkm_medis}
+                      </td>
                       <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', fontSize: 12, color: '#374151' }}>
                         {formatDate(patient.tgl_registrasi)}
                       </td>
                       <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', fontSize: 12, color: '#374151' }}>
                         {patient.jam_reg}
-                      </td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', fontSize: 12, fontWeight: 600, color: '#2563eb' }}>
-                        {patient.no_rkm_medis}
-                      </td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', fontSize: 12, color: '#374151' }}>
-                        {patient.nm_poli}
                       </td>
                       <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', fontSize: 12, color: '#374151' }}>
                         {patient.nm_dokter}
@@ -850,13 +848,13 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
                                 }
                               }}
                               style={{
-                                padding: '4px 8px', borderRadius: 2, border: '1px solid #2563eb',
-                                background: '#ffffff', color: '#2563eb', cursor: 'pointer',
+                                padding: '4px 8px', borderRadius: 2, border: '1px solid #1AB1E5',
+                                background: '#ffffff', color: '#1AB1E5', cursor: 'pointer',
                                 fontSize: 11, fontWeight: 600, transition: 'all 0.2s ease',
                                 display: 'flex', alignItems: 'center', gap: 4,
                               }}
-                              onMouseEnter={(e) => { e.currentTarget.style.background = '#2563eb'; e.currentTarget.style.color = '#ffffff'; }}
-                              onMouseLeave={(e) => { e.currentTarget.style.background = '#ffffff'; e.currentTarget.style.color = '#2563eb'; }}
+                              onMouseEnter={(e) => { e.currentTarget.style.background = '#1AB1E5'; e.currentTarget.style.color = '#ffffff'; }}
+                              onMouseLeave={(e) => { e.currentTarget.style.background = '#ffffff'; e.currentTarget.style.color = '#1AB1E5'; }}
                             >
                               BPJS
                               <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -876,7 +874,7 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
                                 <button
                                   onClick={() => handleOpenSep(patient)}
                                   style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: '10px 12px', border: 'none', background: 'transparent', color: '#374151', fontSize: 12, textAlign: 'left', cursor: 'pointer' }}
-                                  onMouseEnter={(e) => { e.currentTarget.style.background = '#dbeafe'; e.currentTarget.style.color = '#2563eb'; }}
+                                  onMouseEnter={(e) => { e.currentTarget.style.background = '#e0f2fe'; e.currentTarget.style.color = '#1AB1E5'; }}
                                   onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#374151'; }}
                                 >
                                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -889,7 +887,7 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
                                 <button
                                   onClick={() => { setShowBpjsDropdown(null); setHistoriPelayananPatient(patient); }}
                                   style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: '10px 12px', border: 'none', background: 'transparent', color: '#374151', fontSize: 12, textAlign: 'left', cursor: 'pointer' }}
-                                  onMouseEnter={(e) => { e.currentTarget.style.background = '#dbeafe'; e.currentTarget.style.color = '#2563eb'; }}
+                                  onMouseEnter={(e) => { e.currentTarget.style.background = '#e0f2fe'; e.currentTarget.style.color = '#1AB1E5'; }}
                                   onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#374151'; }}
                                 >
                                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -927,9 +925,19 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
                         )}
                       </td>
                       <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>
-                        <span style={{ fontSize: 12, color: '#374151' }}>
-                          {patient.stts}
-                        </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <span style={{ fontSize: 12, color: '#374151' }}>
+                            {patient.stts}
+                          </span>
+                          {patient.dirawat && (
+                            <span
+                              title="Pasien sudah lanjut Rawat Inap"
+                              style={{ padding: '2px 8px', borderRadius: 2, background: '#16a34a', color: '#ffffff', fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap' }}
+                            >
+                              Dirawat
+                            </span>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );

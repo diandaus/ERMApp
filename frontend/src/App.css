@@ -28,7 +28,7 @@ html, body {
   overflow: hidden;
 }
 
-/* Override default browser focus outline with blue theme */
+/* Override default browser focus outline with cyan theme */
 input[type="text"]:focus,
 input[type="password"]:focus,
 input[type="email"]:focus,
@@ -39,8 +39,8 @@ input[type="time"]:focus,
 textarea:focus,
 select:focus {
   outline: none;
-  border-color: #2563eb !important;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1) !important;
+  border-color: #1AB1E5 !important;
+  box-shadow: 0 0 0 3px rgba(26, 177, 229, 0.15) !important;
 }
 
 /* Ensure SweetAlert appears above full-screen overlays (z-index 9999) */

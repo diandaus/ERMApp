@@ -600,6 +600,8 @@ type RegistrasiPatient struct {
 	StatusBayar   string  `json:"status_bayar"`
 	NoSep         *string `json:"no_sep"`   // nullable
 	NoKartu       *string `json:"no_kartu"` // nullable — No. Kartu BPJS, cuma terisi kalau SEP kunjungan ini sudah pernah dibuat
+	// Dirawat — kunjungan sudah lanjut Rawat Inap (status_lanjut Ranap / ada di kamar_inap).
+	Dirawat bool `json:"dirawat"`
 }
 
 // Handler untuk mendapatkan daftar registrasi
@@ -663,7 +665,8 @@ func getRegistrasiList(db *sql.DB) gin.HandlerFunc {
 					IFNULL(reg_periksa.kd_pj, ''),
 					'' as status_bayar,
 					NULL as no_sep,
-					NULLIF(pasien.no_peserta, '') as no_kartu
+					NULLIF(pasien.no_peserta, '') as no_kartu,
+					(reg_periksa.status_lanjut = 'Ranap' OR EXISTS (SELECT 1 FROM kamar_inap ki WHERE ki.no_rawat = reg_periksa.no_rawat)) AS dirawat
 				FROM reg_periksa
 				INNER JOIN rujukan_internal_poli ON rujukan_internal_poli.no_rawat = reg_periksa.no_rawat
 				INNER JOIN dokter ON rujukan_internal_poli.kd_dokter = dokter.kd_dokter
@@ -722,7 +725,8 @@ func getRegistrasiList(db *sql.DB) gin.HandlerFunc {
 					IFNULL(reg_periksa.kd_pj, ''),
 					IFNULL(reg_periksa.status_bayar, ''),
 					bridging_sep.no_sep,
-					COALESCE(NULLIF(bridging_sep.no_kartu, ''), NULLIF(pasien.no_peserta, '')) as no_kartu
+					COALESCE(NULLIF(bridging_sep.no_kartu, ''), NULLIF(pasien.no_peserta, '')) as no_kartu,
+					(reg_periksa.status_lanjut = 'Ranap' OR EXISTS (SELECT 1 FROM kamar_inap ki WHERE ki.no_rawat = reg_periksa.no_rawat)) AS dirawat
 				FROM reg_periksa
 				INNER JOIN dokter ON reg_periksa.kd_dokter = dokter.kd_dokter
 				INNER JOIN pasien ON reg_periksa.no_rkm_medis = pasien.no_rkm_medis
@@ -776,7 +780,7 @@ func getRegistrasiList(db *sql.DB) gin.HandlerFunc {
 				&p.PngJawab, &p.NoTlp,
 				&p.Stts, &p.StatusPoli,
 				&p.KdPoli, &p.KdPj, &p.StatusBayar,
-				&p.NoSep, &p.NoKartu,
+				&p.NoSep, &p.NoKartu, &p.Dirawat,
 			)
 			if err != nil {
 				log.Printf("Error scan row registrasi: %v", err)

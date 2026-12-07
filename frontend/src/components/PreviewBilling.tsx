@@ -1,4 +1,5 @@
 import React from 'react';
+import * as XLSX from 'xlsx';
 
 type PreviewBillingProps = {
   noRawat: string;
@@ -141,6 +142,74 @@ export const PreviewBilling: React.FC<PreviewBillingProps> = ({ noRawat, onClose
     printWindow.onload = () => printWindow.print();
   };
 
+  // Export Excel — file .xlsx asli (SheetJS, pola sama dgn export Klaim
+  // INACBG): judul + identitas pasien, lalu tabel rincian berkolom
+  // Keterangan | Item | Tarif | Jml | Tambahan | Total. Angka disimpan sbg
+  // ANGKA (format #,##0) supaya bisa dijumlah/diolah di Excel, bukan teks.
+  const handleExportExcel = async () => {
+    let namaInstansi = '';
+    try {
+      const res = await fetch('/api/admin/settings');
+      if (res.ok) namaInstansi = (await res.json())?.nama_instansi || '';
+    } catch { /* tanpa nama instansi */ }
+
+    const bersih = (v: string) => (v || '').trim().replace(/^:\s*/, '').replace(/^:$/, '');
+    const aoa: (string | number)[][] = [];
+    const angkaSel: [number, number][] = []; // [baris, kolom] sel angka
+
+    if (namaInstansi) aoa.push([namaInstansi]);
+    aoa.push(['PREVIEW BILLING']);
+    aoa.push(['No. Rawat', noRawat]);
+    rows.slice(0, 6).forEach((r) => aoa.push([(r.no || '').trim(), bersih(r.nm_perawatan)]));
+    aoa.push([]);
+    aoa.push(['Keterangan', 'Item', 'Tarif', 'Jml', 'Tambahan', 'Total']);
+    const barisHeader = aoa.length - 1;
+
+    rows.slice(6).forEach((row) => {
+      const noTrim = (row.no || '').trim();
+      const namaTrim = (row.nm_perawatan || '').trim();
+      if (noTrim === '' && row.biaya === 0 && row.totalbiaya === 0) {
+        // Baris subtotal "Total X : 1,234" → label di Item, angka di Total.
+        const m = namaTrim.match(/^(Total[^:]*):\s*(-?[\d,.]+)\s*$/);
+        if (m) {
+          aoa.push(['', m[1].trim(), '', '', '', Number(m[2].replace(/,/g, '')) || 0]);
+          angkaSel.push([aoa.length - 1, 5]);
+        } else if (namaTrim) {
+          aoa.push(['', namaTrim]);
+        }
+        return;
+      }
+      if (noTrim && row.biaya === 0 && row.totalbiaya === 0) {
+        // Judul bagian, mis. "1. Pemeriksaan Lab".
+        aoa.push([noTrim, bersih(namaTrim)]);
+        return;
+      }
+      aoa.push([noTrim, namaTrim, row.biaya || 0, row.jumlah || 0, row.tambahan || 0, row.totalbiaya || 0]);
+      for (const c of [2, 3, 4, 5]) angkaSel.push([aoa.length - 1, c]);
+    });
+    aoa.push([]);
+    aoa.push(['TOTAL BIAYA', '', '', '', '', total]);
+    angkaSel.push([aoa.length - 1, 5]);
+
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    angkaSel.forEach(([r, c]) => {
+      const ref = XLSX.utils.encode_cell({ r, c });
+      if (ws[ref] && typeof ws[ref].v === 'number') ws[ref].z = '#,##0';
+    });
+    // Teks identitas (No.RM dsb.) dipaksa string supaya nol di depan tidak hilang.
+    for (let r = 0; r < barisHeader; r++) {
+      const ref = XLSX.utils.encode_cell({ r, c: 1 });
+      if (ws[ref]) { ws[ref].t = 's'; ws[ref].z = '@'; }
+    }
+    ws['!cols'] = [{ wch: 26 }, { wch: 48 }, { wch: 14 }, { wch: 7 }, { wch: 12 }, { wch: 16 }];
+    ws['!merges'] = (namaInstansi ? [0, 1] : [0]).map((r) => ({ s: { r, c: 0 }, e: { r, c: 5 } }));
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Billing');
+    const nama = bersih(rows[3]?.nm_perawatan || '').replace(/\s*\(.*\)\s*$/, '').replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '_');
+    XLSX.writeFile(wb, `Billing_${noRawat.replace(/\//g, '-')}${nama ? `_${nama}` : ''}.xlsx`);
+  };
+
   return (
     <div
       style={{
@@ -183,6 +252,34 @@ export const PreviewBilling: React.FC<PreviewBillingProps> = ({ noRawat, onClose
         >
           <span style={{ color: '#000000', fontSize: 13, fontWeight: 400 }}>Preview Billing</span>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button
+              type="button"
+              onClick={() => void handleExportExcel()}
+              disabled={loading || !!error || rows.length === 0}
+              title="Export Excel"
+              style={{
+                height: 26,
+                padding: '0 8px',
+                borderRadius: 6,
+                border: '1px solid #d1d5db',
+                background: '#ffffff',
+                color: '#15803d',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 5,
+                fontSize: 11.5,
+                fontWeight: 600,
+                cursor: loading || !!error || rows.length === 0 ? 'default' : 'pointer',
+                opacity: loading || !!error || rows.length === 0 ? 0.5 : 1,
+              }}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                <polyline points="14 2 14 8 20 8"></polyline>
+                <path d="M8 13l4 5M12 13l-4 5"></path>
+              </svg>
+              Excel
+            </button>
             <button
               type="button"
               onClick={handleCetak}
