@@ -311,12 +311,12 @@ export async function buildDokumenPasienPdf(noRawat: string, opts: { namaPengesa
     y -= 8;
   });
 
-  // ── Registrasi (reg_periksa.biaya_reg) — tampil hanya jika > 0 ──
+  // ── Administrasi (reg_periksa.biaya_reg) — tampil hanya jika > 0 ──
   const biayaReg = Number(p.biaya_reg) || 0;
   const regRows: Row[] = biayaReg > 0
-    ? [{ tgl: p.tgl_registrasi, jam: (p.jam_reg || '').slice(0, 5), uraian: `Registrasi ${p.nm_poli || ''}`.trim(), biaya: String(biayaReg) }]
+    ? [{ tgl: p.tgl_registrasi, jam: (p.jam_reg || '').slice(0, 5), uraian: 'Registrasi', biaya: String(biayaReg) }]
     : [];
-  seksiTabel('Registrasi', [
+  seksiTabel('Administrasi', [
     { label: 'No', width: 25, get: (_r, i) => String(i + 1) },
     { label: 'Tanggal', width: 85, get: (r) => `${formatTgl(r.tgl)} ${r.jam || ''}` },
     { label: 'Uraian', width: CONTENT_W - 220, get: (r) => r.uraian },
