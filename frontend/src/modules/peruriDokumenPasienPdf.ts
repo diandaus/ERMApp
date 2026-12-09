@@ -311,6 +311,18 @@ export async function buildDokumenPasienPdf(noRawat: string, opts: { namaPengesa
     y -= 8;
   });
 
+  // ── Registrasi (reg_periksa.biaya_reg) — tampil hanya jika > 0 ──
+  const biayaReg = Number(p.biaya_reg) || 0;
+  const regRows: Row[] = biayaReg > 0
+    ? [{ tgl: p.tgl_registrasi, jam: (p.jam_reg || '').slice(0, 5), uraian: `Registrasi ${p.nm_poli || ''}`.trim(), biaya: String(biayaReg) }]
+    : [];
+  seksiTabel('Registrasi', [
+    { label: 'No', width: 25, get: (_r, i) => String(i + 1) },
+    { label: 'Tanggal', width: 85, get: (r) => `${formatTgl(r.tgl)} ${r.jam || ''}` },
+    { label: 'Uraian', width: CONTENT_W - 220, get: (r) => r.uraian },
+    { label: 'Biaya', width: 110, get: (r) => formatRupiah(r.biaya), align: 'right' },
+  ], regRows);
+
   // ── Tindakan, obat, penunjang ──
   seksiTabel('Tindakan', [
     { label: 'No', width: 25, get: (_r, i) => String(i + 1) },
@@ -345,8 +357,8 @@ export async function buildDokumenPasienPdf(noRawat: string, opts: { namaPengesa
   // radiologi, yaitu bagian yg memang menampilkan harga. Format angka mengikuti contoh user
   // ("107,930": pemisah ribuan koma, tanpa "Rp").
   const sumOf = (rows: Row[] | undefined, key: string) => (rows || []).reduce((t, r) => t + (Number(r[key]) || 0), 0);
-  const totalBiaya = sumOf(data.tindakan, 'biaya') + sumOf(data.obat, 'total') + sumOf(data.lab, 'biaya') + sumOf(data.radiologi, 'biaya');
-  if (data.tindakan?.length || data.obat?.length || data.lab?.length || data.radiologi?.length) {
+  const totalBiaya = biayaReg + sumOf(data.tindakan, 'biaya') + sumOf(data.obat, 'total') + sumOf(data.lab, 'biaya') + sumOf(data.radiologi, 'biaya');
+  if (biayaReg > 0 || data.tindakan?.length || data.obat?.length || data.lab?.length || data.radiologi?.length) {
     ensure(30);
     y -= 4;
     page.drawLine({ start: { x: MARGIN, y: y + 12 }, end: { x: PAGE_W - MARGIN, y: y + 12 }, thickness: 1, color: rgb(0, 0, 0) });

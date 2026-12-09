@@ -813,11 +813,11 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
                         </button>
                       </td>
                       <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>
-                        <div style={{ fontSize: 12, color: '#111827' }}>
-                          {patient.nm_pasien} <span style={{ color: '#6b7280' }}>({patient.umur})</span>
+                        <div style={{ fontSize: 12, color: '#000000', fontWeight: 700 }}>
+                          {patient.nm_pasien} <span style={{ color: '#6b7280', fontWeight: 400 }}>({patient.umur})</span>
                         </div>
                       </td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', fontSize: 12, fontWeight: 600, color: '#04C99E' }}>
+                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', fontSize: 12, fontWeight: 400, color: '#000000' }}>
                         {patient.no_rkm_medis}
                       </td>
                       <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', fontSize: 12, color: '#374151' }}>
@@ -850,13 +850,13 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
                                 }
                               }}
                               style={{
-                                padding: '4px 8px', borderRadius: 2, border: '1px solid #04C99E',
-                                background: '#ffffff', color: '#04C99E', cursor: 'pointer',
+                                padding: '4px 8px', borderRadius: 2, border: '1px solid #2563eb',
+                                background: '#ffffff', color: '#2563eb', cursor: 'pointer',
                                 fontSize: 11, fontWeight: 600, transition: 'all 0.2s ease',
                                 display: 'flex', alignItems: 'center', gap: 4,
                               }}
-                              onMouseEnter={(e) => { e.currentTarget.style.background = '#04C99E'; e.currentTarget.style.color = '#ffffff'; }}
-                              onMouseLeave={(e) => { e.currentTarget.style.background = '#ffffff'; e.currentTarget.style.color = '#04C99E'; }}
+                              onMouseEnter={(e) => { e.currentTarget.style.background = '#2563eb'; e.currentTarget.style.color = '#ffffff'; }}
+                              onMouseLeave={(e) => { e.currentTarget.style.background = '#ffffff'; e.currentTarget.style.color = '#2563eb'; }}
                             >
                               BPJS
                               <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">

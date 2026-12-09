@@ -1030,6 +1030,9 @@ func main() {
 
 	// Referensi wilayah Kemendagri (tabel baru ERMApp, bukan tabel Khanza);
 	// pengisian awal di latar belakang supaya startup tidak tertahan.
+	if err := ensurePersetujuanUmumTable(db); err != nil {
+		log.Printf("gagal inisialisasi tabel erm_persetujuan_umum: %v", err)
+	}
 	if err := ensurePasienWilayahTable(db); err != nil {
 		log.Printf("gagal inisialisasi tabel erm_pasien_wilayah: %v", err)
 	}
@@ -3606,6 +3609,8 @@ func main() {
 	r.GET("/api/wilayah/kecamatan", getSaranKecamatan(db))
 	r.GET("/api/wilayah/kelurahan", getSaranKelurahan(db))
 	r.GET("/api/wilayah/ref", getWilayahRef(db))
+	r.GET("/api/persetujuan-umum", getPersetujuanUmum(db))
+	r.POST("/api/persetujuan-umum", simpanPersetujuanUmum(db))
 	r.GET("/api/triase-igd-skala/:n", getMasterTriaseSkala(db))
 	r.POST("/api/triase-igd/simpan", saveTriaseIGD(db))
 

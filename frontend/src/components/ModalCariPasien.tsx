@@ -220,6 +220,48 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
     setAlamatPJ(alamatPasien); setKelurahanPJ(kelurahan); setKecamatanPJ(kecamatan);
     setKabupatenPJ(kabupaten); setPropinsiPJ(propinsi);
   }, [samaAlamat, alamatPasien, kelurahan, kecamatan, kabupaten, propinsi]);
+  // kosongkanIsian — kembalikan SEMUA isian form ke nilai awal (wilayah
+  // default ACEH/PIDIE), TANPA mengubah No. RM & mode (baru/edit). Dipakai
+  // tombol "Bersihkan" (tetap di mode yg sama) dan "Baru".
+  const kosongkanIsian = () => {
+    setSamaAlamat(false);
+    setNmPasien('');
+    setJk('');
+    setGolDarah('-');
+    setTmpLahir('');
+    setTglLahir('');
+    setPendidikan('-');
+    setNamaIbu('');
+    setPngJawab('DIRI SENDIRI');
+    setNamaPJ('');
+    setPekerjaanPJ('');
+    setSukuBangsa('');
+    setBahasaDipakai('');
+    setCacatFisik('');
+    setAgama('ISLAM');
+    setSttsNikah('MENIKAH');
+    setAskes('-');
+    setAsuransi('-');
+    setNoPeserta('');
+    setEmail('');
+    setNoTelp('');
+    setPertamaDaftar(localDateStr());
+    setPekerjaan('');
+    setNoKTP('');
+    setAlamatPasien('');
+    setKelurahan('');
+    setKecamatan('');
+    setKabupaten(DEFAULT_KABUPATEN);
+    setPropinsi(DEFAULT_PROPINSI);
+    setAlamatPJ('');
+    setKelurahanPJ('');
+    setKecamatanPJ('');
+    setKabupatenPJ(DEFAULT_KABUPATEN);
+    setPropinsiPJ(DEFAULT_PROPINSI);
+    setInstansiPasien('');
+    setNipNRP('');
+  };
+
   // Png. Jawab DIRI SENDIRI → Nama & Pekerjaan P.J. = data pasien sendiri.
   React.useEffect(() => {
     if (pngJawab !== 'DIRI SENDIRI') return;
@@ -1517,47 +1559,12 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                   <button
                     type="button"
                     onClick={() => {
-                      // Reset semua field form
+                      // Form BARU: keluar mode edit, No. RM baru, isian kosong.
                       setModeEdit(null);
-                      setSamaAlamat(false);
                       setNoRkmMedis('');
                       setAutoNoRM(true);
                       setRmRefresh((n) => n + 1);
-                      setNmPasien('');
-                      setJk('');
-                      setGolDarah('-');
-                      setTmpLahir('');
-                      setTglLahir('');
-                      setPendidikan('-');
-                      setNamaIbu('');
-                      setPngJawab('DIRI SENDIRI');
-                      setNamaPJ('');
-                      setPekerjaanPJ('');
-                      setSukuBangsa('');
-                      setBahasaDipakai('');
-                      setCacatFisik('');
-                      setAgama('ISLAM');
-                      setSttsNikah('MENIKAH');
-                      setAskes('-');
-                      setAsuransi('-');
-                      setNoPeserta('');
-                      setEmail('');
-                      setNoTelp('');
-                      setPertamaDaftar(localDateStr());
-                      setPekerjaan('');
-                      setNoKTP('');
-                      setAlamatPasien('');
-                      setKelurahan('');
-                      setKecamatan('');
-                      setKabupaten(DEFAULT_KABUPATEN);
-                      setPropinsi(DEFAULT_PROPINSI);
-                      setAlamatPJ('');
-                      setKelurahanPJ('');
-                      setKecamatanPJ('');
-                      setKabupatenPJ(DEFAULT_KABUPATEN);
-                      setPropinsiPJ(DEFAULT_PROPINSI);
-                      setInstansiPasien('');
-                      setNipNRP('');
+                      kosongkanIsian();
                     }}
                     style={{
                       padding: '8px 24px',
@@ -1571,6 +1578,23 @@ export const ModalCariPasien: React.FC<ModalCariPasienProps> = ({ isOpen, onClos
                     }}
                   >
                     Baru
+                  </button>
+                  <button
+                    type="button"
+                    onClick={kosongkanIsian}
+                    title="Kosongkan semua isian (No. RM & mode tetap)"
+                    style={{
+                      padding: '8px 24px',
+                      borderRadius: 2,
+                      border: 'none',
+                      background: '#6b7280',
+                      color: '#ffffff',
+                      cursor: 'pointer',
+                      fontSize: 12,
+                      fontWeight: 500
+                    }}
+                  >
+                    Bersihkan
                   </button>
                   <button
                     type="button"

@@ -65,7 +65,7 @@ func getPeruriDokumenPasien(db *sql.DB) gin.HandlerFunc {
 				DATE_FORMAT(p.tgl_lahir, '%Y-%m-%d') AS tgl_lahir, p.alamat, p.no_peserta,
 				CONCAT(r.umurdaftar, ' ', r.sttsumur) AS umur,
 				DATE_FORMAT(r.tgl_registrasi, '%Y-%m-%d') AS tgl_registrasi, TIME_FORMAT(r.jam_reg, '%H:%i:%s') AS jam_reg,
-				r.status_lanjut, r.kd_dokter, d.nm_dokter, pl.nm_poli, pj.png_jawab
+				r.status_lanjut, r.kd_dokter, d.nm_dokter, pl.nm_poli, pj.png_jawab, IFNULL(r.biaya_reg, 0) AS biaya_reg
 			FROM reg_periksa r
 			LEFT JOIN pasien p ON p.no_rkm_medis = r.no_rkm_medis
 			LEFT JOIN dokter d ON d.kd_dokter = r.kd_dokter

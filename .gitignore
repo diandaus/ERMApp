@@ -20,3 +20,6 @@ Thumbs.db
 
 # APK rilis ERM Tablet (diunggah lewat web, bukan bagian repo)
 backend/uploads/tablet/
+
+# Tanda tangan pasien General Consent (data pasien, bukan bagian repo)
+backend/uploads/persetujuan_umum/
