@@ -3611,6 +3611,7 @@ func main() {
 	r.GET("/api/wilayah/ref", getWilayahRef(db))
 	r.GET("/api/persetujuan-umum", getPersetujuanUmum(db))
 	r.POST("/api/persetujuan-umum", simpanPersetujuanUmum(db))
+	r.GET("/api/ringkasan-masuk-keluar", getRingkasanMasukKeluar(db))
 	r.GET("/api/triase-igd-skala/:n", getMasterTriaseSkala(db))
 	r.POST("/api/triase-igd/simpan", saveTriaseIGD(db))
 

@@ -1,6 +1,7 @@
 import React from 'react';
 import Swal from 'sweetalert2';
 import { ModalPersetujuanUmum } from '../components/ModalPersetujuanUmum';
+import { ModalRingkasanMasukKeluar } from '../components/ModalRingkasanMasukKeluar';
 import { ModalRegistrasi } from '../components/ModalRegistrasi';
 import { ModalPengajuanSEP, type SepItem } from '../components/ModalPengajuanSEP';
 import { HistoriPelayananBpjsModal } from '../components/HistoriPelayananBpjsModal';
@@ -94,6 +95,11 @@ const MENU_HPK: { judul: string; warna: string; ikon: React.ReactNode; item: str
     ikon: <><circle cx="12" cy="12" r="10" /><line x1="12" y1="16" x2="12" y2="12" /><line x1="12" y1="8" x2="12.01" y2="8" /></>,
     item: ['KIP Pasien Ralan & Ranap', 'Perkiraan Biaya Ranap', 'Pengumuman E-Pasien'],
   },
+  {
+    judul: 'Laporan dan Surat', warna: '#5B7A99',
+    ikon: <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /><line x1="8" y1="13" x2="16" y2="13" /><line x1="8" y1="17" x2="13" y2="17" /></>,
+    item: ['Ringkasan Masuk Keluar'],
+  },
 ];
 
 export const RegistrasiView: React.FC = () => {
@@ -115,6 +121,8 @@ export const RegistrasiView: React.FC = () => {
   const suratDropdownRef = React.useRef<HTMLDivElement>(null);
   // Persetujuan Umum / General Consent — No. Rawat yg formnya sedang dibuka.
   const [persetujuanNoRawat, setPersetujuanNoRawat] = React.useState<string | null>(null);
+  // Ringkasan Masuk Keluar (RM 2D) — No. Rawat yg formnya sedang dibuka.
+  const [ringkasanMkNoRawat, setRingkasanMkNoRawat] = React.useState<string | null>(null);
   React.useEffect(() => {
     if (!showSuratDropdown) return;
     const tutup = (e: MouseEvent) => {
@@ -989,6 +997,10 @@ export const RegistrasiView: React.FC = () => {
                                         setPersetujuanNoRawat(patient.no_rawat);
                                         return;
                                       }
+                                      if (nama === 'Ringkasan Masuk Keluar') {
+                                        setRingkasanMkNoRawat(patient.no_rawat);
+                                        return;
+                                      }
                                       Swal.fire({ icon: 'info', title: nama, text: `Fitur ${nama} untuk pasien ${patient.nm_pasien} akan segera tersedia`, confirmButtonText: 'OK', confirmButtonColor: '#04C99E' });
                                     }}
                                     style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: '7px 12px 7px 42px', border: 'none', background: 'transparent', color: '#374151', fontSize: 12, textAlign: 'left', cursor: 'pointer' }}
@@ -1176,6 +1188,9 @@ export const RegistrasiView: React.FC = () => {
       )}
       {persetujuanNoRawat && (
         <ModalPersetujuanUmum noRawat={persetujuanNoRawat} onClose={() => setPersetujuanNoRawat(null)} />
+      )}
+      {ringkasanMkNoRawat && (
+        <ModalRingkasanMasukKeluar noRawat={ringkasanMkNoRawat} onClose={() => setRingkasanMkNoRawat(null)} />
       )}
     </>
   );
