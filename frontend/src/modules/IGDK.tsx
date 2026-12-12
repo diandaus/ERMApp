@@ -6,6 +6,7 @@ import { HistoriPelayananBpjsModal } from '../components/HistoriPelayananBpjsMod
 import { SepPrintView } from '../components/SepPrintView';
 import { PemeriksaanIGDView } from './PemeriksaanIGD';
 import { localDateStr } from '../utils/date';
+import { MenuNoRawat } from '../components/MenuNoRawat';
 
 // IGDK.tsx — hasil copy dari Registrasi.tsx (RegistrasiView), view
 // tersendiri buat menu IGD (App.tsx) supaya bisa dikembangkan lebih
@@ -789,28 +790,13 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
                       }}
                     >
                       <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setPeriksaPatient(patient);
-                          }}
-                          title="Buka Pemeriksaan IGD"
-                          style={{
-                            padding: '4px 8px',
-                            borderRadius: 2,
-                            border: '1px solid #04C99E',
-                            background: '#04C99E',
-                            color: '#ffffff',
-                            cursor: 'pointer',
-                            fontSize: 11,
-                            fontWeight: 600,
-                            transition: 'all 0.2s ease'
-                          }}
-                          onMouseEnter={(e) => { e.currentTarget.style.background = '#04B58E'; }}
-                          onMouseLeave={(e) => { e.currentTarget.style.background = '#04C99E'; }}
-                        >
-                          {patient.no_rawat}
-                        </button>
+                        {/* Klik No. Rawat → menu: "Pemeriksaan IGD" (dulu langsung
+                            terbuka saat klik) + menu dokumen HPK/KE yg sama dgn Pendaftaran. */}
+                        <MenuNoRawat
+                          noRawat={patient.no_rawat}
+                          namaPasien={patient.nm_pasien}
+                          aksiAtas={[{ label: 'Pemeriksaan IGD', onClick: () => setPeriksaPatient(patient) }]}
+                        />
                       </td>
                       <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>
                         <div style={{ fontSize: 12, color: '#000000', fontWeight: 700 }}>
