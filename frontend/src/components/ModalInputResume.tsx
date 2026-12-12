@@ -61,6 +61,9 @@ const labelStyle: React.CSSProperties = {
   display: 'block', fontSize: 12, marginBottom: 4, color: '#374151', fontWeight: 400,
 };
 
+// Lebar sisa ruang kiri = layar dikurangi lebar panel Input Resume.
+const LEBAR_PANEL_KIRI = 'calc(100vw - min(50vw, 1100px))';
+
 const RefBtn: React.FC<{ onClick: () => void; title?: string }> = ({ onClick, title }) => (
   <button type="button" onClick={onClick} title={title}
     style={{ padding: '4px 10px', border: '1px solid #1AB1E5', borderRadius: 2, background: '#fff', color: '#1AB1E5', cursor: 'pointer', fontSize: 12, fontWeight: 400, flexShrink: 0, alignSelf: 'flex-start' }}>
@@ -144,7 +147,13 @@ export const ModalInputResume: React.FC<ModalInputResumeProps> = ({ patient, ini
     return () => clearTimeout(t);
   }, []);
 
-  const [form, setForm] = React.useState<ResumeRanap>(initialData);
+  // Default Cara Keluar "Atas Izin Dokter" & Keadaan "Membaik" bila masih
+  // kosong (resume baru / data lama tanpa isian); isian tersimpan tetap dipakai.
+  const [form, setForm] = React.useState<ResumeRanap>(() => ({
+    ...initialData,
+    cara_keluar: initialData.cara_keluar?.trim() ? initialData.cara_keluar : 'Atas Izin Dokter',
+    keadaan: initialData.keadaan?.trim() ? initialData.keadaan : 'Membaik',
+  }));
   const [saving, setSaving] = React.useState(false);
   const [dokterOpen, setDokterOpen] = React.useState(false);
   // "Referensi keluhan utama" (RefBtn di field Keluhan Utama) — padanan
@@ -176,11 +185,36 @@ export const ModalInputResume: React.FC<ModalInputResumeProps> = ({ patient, ini
   const [laboratHistory, setLaboratHistory] = React.useState<{ tgl_periksa: string; jam: string; pemeriksaan: string; nilai: string; nilai_rujukan: string }[]>([]);
   const [laboratLoading, setLaboratLoading] = React.useState(false);
   const [laboratSearch, setLaboratSearch] = React.useState('');
-  const [laboratChecked, setLaboratChecked] = React.useState<Set<number>>(new Set());
   const [obatHistory, setObatHistory] = React.useState<{ tgl_perawatan: string; jam: string; nama_brng: string; jml: number; kode_sat: string }[]>([]);
   const [obatLoading, setObatLoading] = React.useState(false);
   const [obatSearch, setObatSearch] = React.useState('');
-  const [obatChecked, setObatChecked] = React.useState<Set<number>>(new Set());
+
+  // Resep pulang dikelompokkan per obat+aturan pakai (jumlah dijumlah) —
+  // dipakai isi otomatis & panel "Lihat" Obat Pulang, supaya teks barisnya
+  // identik (klik di panel bisa mengenali baris yg sudah masuk).
+  type ResepPulangGrup = { nama_brng: string; kode_sat: string; dosis: string; jml: number; tanggal: string; jam: string };
+  const kelompokkanResepPulang = (data: { kode_brng: string; nama_brng: string; kode_sat: string; jml: number; dosis: string; tanggal?: string; jam?: string }[]) => {
+    const grouped = new Map<string, ResepPulangGrup>();
+    data.forEach((item) => {
+      const key = `${item.kode_brng}|${item.dosis}`;
+      const g = grouped.get(key);
+      if (g) g.jml += item.jml;
+      else grouped.set(key, { nama_brng: item.nama_brng, kode_sat: item.kode_sat, dosis: item.dosis, jml: item.jml, tanggal: item.tanggal || '', jam: item.jam || '' });
+    });
+    return Array.from(grouped.values());
+  };
+  const barisResepPulang = (g: ResepPulangGrup) => `${g.nama_brng} ${g.jml} ${g.kode_sat}${g.dosis ? ' - ' + g.dosis : ''}`;
+  const [resepPulangList, setResepPulangList] = React.useState<ResepPulangGrup[]>([]);
+  const [resepPulangLoading, setResepPulangLoading] = React.useState(false);
+  React.useEffect(() => {
+    if (refField !== 'obat_pulang') return;
+    setResepPulangLoading(true);
+    fetch(`/api/resep-pulang/${encodeURIComponent(patient.no_rawat)}`)
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => setResepPulangList(Array.isArray(data) ? kelompokkanResepPulang(data) : []))
+      .catch(() => setResepPulangList([]))
+      .finally(() => setResepPulangLoading(false));
+  }, [refField, patient.no_rawat]);
 
   // Obat Pulang — beda dari field RefBtn lain: langsung terisi OTOMATIS
   // dari resep_pulang (GET /api/resep-pulang/:no_rawat, endpoint yg sudah
@@ -193,16 +227,7 @@ export const ModalInputResume: React.FC<ModalInputResumeProps> = ({ patient, ini
       .then((res) => (res.ok ? res.json() : []))
       .then((data: { kode_brng: string; nama_brng: string; kode_sat: string; jml: number; dosis: string }[]) => {
         if (!Array.isArray(data) || data.length === 0) return;
-        const grouped = new Map<string, { nama_brng: string; kode_sat: string; dosis: string; jml: number }>();
-        data.forEach((item) => {
-          const key = `${item.kode_brng}|${item.dosis}`;
-          const g = grouped.get(key);
-          if (g) g.jml += item.jml;
-          else grouped.set(key, { nama_brng: item.nama_brng, kode_sat: item.kode_sat, dosis: item.dosis, jml: item.jml });
-        });
-        const lines = Array.from(grouped.values()).map((g) =>
-          `${g.nama_brng} ${g.jml} ${g.kode_sat}${g.dosis ? ' - ' + g.dosis : ''}`
-        );
+        const lines = kelompokkanResepPulang(data).map(barisResepPulang);
         setForm((prev) => (prev.obat_pulang.trim() !== '' ? prev : { ...prev, obat_pulang: lines.join('\n') }));
       })
       .catch(() => {});
@@ -216,6 +241,18 @@ export const ModalInputResume: React.FC<ModalInputResumeProps> = ({ patient, ini
   // dijamin pas persis sisi kiri/atas/bawahnya berapa pun ukuran layar/
   // kontennya.
   const modalBoxRef = React.useRef<HTMLDivElement>(null);
+  // refVisible — animasi slide-in dari KIRI utk panel referensi tombol
+  // "Lihat" (Keluhan, Pemeriksaan Fisik, Penunjang, Laborat, Obat): panel
+  // mengisi SISA ruang kiri di samping panel Input Resume (yg nempel di
+  // kanan, 50vw maks 1100px) — pola sama dgn Riwayat Resep (ResepModal).
+  const [refVisible, setRefVisible] = React.useState(false);
+  React.useEffect(() => {
+    if (refField) {
+      const t = setTimeout(() => setRefVisible(true), 10);
+      return () => clearTimeout(t);
+    }
+    setRefVisible(false);
+  }, [refField]);
   const [modalBoxRect, setModalBoxRect] = React.useState<{ top: number; left: number; width: number; height: number } | null>(null);
 
   React.useEffect(() => {
@@ -261,7 +298,6 @@ export const ModalInputResume: React.FC<ModalInputResumeProps> = ({ patient, ini
   React.useEffect(() => {
     if (refField !== 'hasil_laborat') return;
     setLaboratSearch('');
-    setLaboratChecked(new Set());
     setLaboratLoading(true);
     fetch(`/api/riwayat-laborat/${encodeURIComponent(patient.no_rawat)}`)
       .then((res) => (res.ok ? res.json() : []))
@@ -282,7 +318,6 @@ export const ModalInputResume: React.FC<ModalInputResumeProps> = ({ patient, ini
   React.useEffect(() => {
     if (refField !== 'obat_di_rs') return;
     setObatSearch('');
-    setObatChecked(new Set());
     setObatLoading(true);
     fetch(`/api/riwayat-obat-ranap/${encodeURIComponent(patient.no_rawat)}`)
       .then((res) => (res.ok ? res.json() : []))
@@ -326,6 +361,21 @@ export const ModalInputResume: React.FC<ModalInputResumeProps> = ({ patient, ini
 
   const set = (key: keyof ResumeRanap, val: string) =>
     setForm(f => ({ ...f, [key]: val }));
+
+  // Panel Laborat/Obat: klik baris LANGSUNG masuk ke kolom (tanpa tombol
+  // "Masukan"); klik lagi mengeluarkannya. Status centang dibaca dari isi
+  // kolom itu sendiri, jadi tetap benar walau panel ditutup-buka lagi.
+  const barisLab = (it: { pemeriksaan: string; nilai: string; nilai_rujukan: string }) =>
+    `${it.pemeriksaan}: ${it.nilai} (Normal: ${it.nilai_rujukan || '-'})`;
+  const barisObat = (it: { nama_brng: string; jml: number; kode_sat: string }) => `${it.nama_brng} - ${it.jml} ${it.kode_sat}`;
+  const adaBaris = (teks: string, b: string) => (teks || '').split('\n').some((l) => l.trim() === b.trim());
+  const toggleBaris = (key: 'hasil_laborat' | 'obat_di_rs' | 'obat_pulang', b: string) =>
+    setForm((prev) => {
+      const lines = prev[key] ? String(prev[key]).split('\n') : [];
+      const i = lines.findIndex((l) => l.trim() === b.trim());
+      if (i >= 0) lines.splice(i, 1); else lines.push(b);
+      return { ...prev, [key]: lines.filter((l, k) => l.trim() !== '' || k < lines.length - 1).join('\n') };
+    });
 
   const handleSave = async () => {
     if (!form.kd_dokter) {
@@ -568,11 +618,11 @@ export const ModalInputResume: React.FC<ModalInputResumeProps> = ({ patient, ini
                       style={{ width: '100%', height: '100%', padding: '0 36px 0 10px', border: 'none', borderRadius: 4, fontSize: 13, outline: 'none', background: 'transparent', color: '#111827', appearance: 'none', WebkitAppearance: 'none', cursor: 'pointer' }}
                     >
                       <option value="">-- Pilih --</option>
-                      <option value="Sembuh">Sembuh</option>
-                      <option value="Rujuk">Rujuk</option>
-                      <option value="Pulang Paksa">Pulang Paksa</option>
-                      <option value="Meninggal">Meninggal</option>
-                      <option value="Lain-lain">Lain-lain</option>
+                      {/* PERSIS enum resume_pasien_ranap.cara_keluar (Khanza) */}
+                      <option value="Atas Izin Dokter">Atas Izin Dokter</option>
+                      <option value="Pindah RS">Pindah RS</option>
+                      <option value="Pulang Atas Permintaan Sendiri">Pulang Atas Permintaan Sendiri</option>
+                      <option value="Lainnya">Lainnya</option>
                     </select>
                     <div style={{ position: 'absolute', right: 6, top: '50%', transform: 'translateY(-50%)', width: 18, height: 18, borderRadius: 4, background: '#1AB1E5', display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
                       <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
@@ -599,9 +649,11 @@ export const ModalInputResume: React.FC<ModalInputResumeProps> = ({ patient, ini
                       style={{ width: '100%', height: '100%', padding: '0 36px 0 10px', border: 'none', borderRadius: 4, fontSize: 13, outline: 'none', background: 'transparent', color: '#111827', appearance: 'none', WebkitAppearance: 'none', cursor: 'pointer' }}
                     >
                       <option value="">-- Pilih --</option>
-                      <option value="Baik">Baik</option>
-                      <option value="Sedang">Sedang</option>
-                      <option value="Buruk">Buruk</option>
+                      {/* PERSIS enum resume_pasien_ranap.keadaan (Khanza) */}
+                      <option value="Membaik">Membaik</option>
+                      <option value="Sembuh">Sembuh</option>
+                      <option value="Keadaan Khusus">Keadaan Khusus</option>
+                      <option value="Meninggal">Meninggal</option>
                     </select>
                     <div style={{ position: 'absolute', right: 6, top: '50%', transform: 'translateY(-50%)', width: 18, height: 18, borderRadius: 4, background: '#1AB1E5', display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
                       <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
@@ -618,8 +670,11 @@ export const ModalInputResume: React.FC<ModalInputResumeProps> = ({ patient, ini
                 </div>
                 <div style={{ gridColumn: 'span 2' }}>
                   <label style={labelStyle}>Obat Pulang</label>
-                  <textarea style={textareaStyle} value={form.obat_pulang}
-                    onChange={e => set('obat_pulang', e.target.value)} placeholder="Obat yang dibawa pulang..." />
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <textarea style={{ ...textareaStyle, flex: 1 }} value={form.obat_pulang}
+                      onChange={e => set('obat_pulang', e.target.value)} placeholder="Obat yang dibawa pulang..." />
+                    <RefBtn onClick={() => setRefField('obat_pulang')} title="Lihat resep pulang" />
+                  </div>
                 </div>
               </div>
             </div>
@@ -649,22 +704,19 @@ export const ModalInputResume: React.FC<ModalInputResumeProps> = ({ patient, ini
           Posisi/ukuran kartu diambil dari modalBoxRect (getBoundingClientRect
           modal Input Resume, diukur di useEffect di atas) — left/top/height
           persis sama dgn modal itu, width separuhnya. */}
-      {refField === 'keluhan_utama' && modalBoxRect && (
+      {refField === 'keluhan_utama' && (
         <div
           onClick={() => setRefField(null)}
-          style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.2)', zIndex: 10002 }}
+          style={{ position: 'fixed', top: 0, left: 0, bottom: 0, width: LEBAR_PANEL_KIRI, zIndex: 10002 }}
         >
             <div
               onClick={(e) => e.stopPropagation()}
               style={{
-                position: 'fixed',
-                top: modalBoxRect.top,
-                left: modalBoxRect.left,
-                width: modalBoxRect.width * 0.6,
-                height: modalBoxRect.height,
+                position: 'absolute', top: 0, left: 0, bottom: 0, width: '100%',
+                transform: refVisible ? 'translateX(0)' : 'translateX(-100%)', transition: 'transform 0.3s ease',
                 background: '#ffffff', borderRadius: 0, padding: 20,
                 display: 'flex', flexDirection: 'column', gap: 12,
-                boxShadow: '0 20px 48px rgba(0,0,0,0.2)', boxSizing: 'border-box',
+                boxShadow: '8px 0 24px rgba(0,0,0,0.15)', boxSizing: 'border-box',
               }}
             >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -730,22 +782,19 @@ export const ModalInputResume: React.FC<ModalInputResumeProps> = ({ patient, ini
           Pemeriksaan Fisik diklik. Sumber dari kedua tabel pemeriksaan_ralan
           + pemeriksaan_ranap (GET /api/riwayat-pemeriksaan). Posisi/ukuran
           sama seperti kartu Cari Riwayat Keluhan di atas. */}
-      {refField === 'pemeriksaan_fisik' && modalBoxRect && (
+      {refField === 'pemeriksaan_fisik' && (
         <div
           onClick={() => setRefField(null)}
-          style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.2)', zIndex: 10002 }}
+          style={{ position: 'fixed', top: 0, left: 0, bottom: 0, width: LEBAR_PANEL_KIRI, zIndex: 10002 }}
         >
             <div
               onClick={(e) => e.stopPropagation()}
               style={{
-                position: 'fixed',
-                top: modalBoxRect.top,
-                left: modalBoxRect.left,
-                width: modalBoxRect.width * 0.6,
-                height: modalBoxRect.height,
+                position: 'absolute', top: 0, left: 0, bottom: 0, width: '100%',
+                transform: refVisible ? 'translateX(0)' : 'translateX(-100%)', transition: 'transform 0.3s ease',
                 background: '#ffffff', borderRadius: 0, padding: 20,
                 display: 'flex', flexDirection: 'column', gap: 12,
-                boxShadow: '0 20px 48px rgba(0,0,0,0.2)', boxSizing: 'border-box',
+                boxShadow: '8px 0 24px rgba(0,0,0,0.15)', boxSizing: 'border-box',
               }}
             >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -809,22 +858,19 @@ export const ModalInputResume: React.FC<ModalInputResumeProps> = ({ patient, ini
 
       {/* Cari Riwayat Radiologi — single-select spt Keluhan/Pemeriksaan
           Fisik. Sumber hasil_radiologi (GET /api/riwayat-hasil-radiologi). */}
-      {refField === 'pemeriksaan_penunjang' && modalBoxRect && (
+      {refField === 'pemeriksaan_penunjang' && (
         <div
           onClick={() => setRefField(null)}
-          style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.2)', zIndex: 10002 }}
+          style={{ position: 'fixed', top: 0, left: 0, bottom: 0, width: LEBAR_PANEL_KIRI, zIndex: 10002 }}
         >
             <div
               onClick={(e) => e.stopPropagation()}
               style={{
-                position: 'fixed',
-                top: modalBoxRect.top,
-                left: modalBoxRect.left,
-                width: modalBoxRect.width * 0.6,
-                height: modalBoxRect.height,
+                position: 'absolute', top: 0, left: 0, bottom: 0, width: '100%',
+                transform: refVisible ? 'translateX(0)' : 'translateX(-100%)', transition: 'transform 0.3s ease',
                 background: '#ffffff', borderRadius: 0, padding: 20,
                 display: 'flex', flexDirection: 'column', gap: 12,
-                boxShadow: '0 20px 48px rgba(0,0,0,0.2)', boxSizing: 'border-box',
+                boxShadow: '8px 0 24px rgba(0,0,0,0.15)', boxSizing: 'border-box',
               }}
             >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -888,22 +934,19 @@ export const ModalInputResume: React.FC<ModalInputResumeProps> = ({ patient, ini
           "P" di Java) + tombol "Tambahkan" yg meng-APPEND baris terpilih
           ke textarea hasil_laborat (bukan replace, krn biasanya user mau
           gabungkan beberapa item hasil lab). */}
-      {refField === 'hasil_laborat' && modalBoxRect && (
+      {refField === 'hasil_laborat' && (
         <div
           onClick={() => setRefField(null)}
-          style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.2)', zIndex: 10002 }}
+          style={{ position: 'fixed', top: 0, left: 0, bottom: 0, width: LEBAR_PANEL_KIRI, zIndex: 10002 }}
         >
             <div
               onClick={(e) => e.stopPropagation()}
               style={{
-                position: 'fixed',
-                top: modalBoxRect.top,
-                left: modalBoxRect.left,
-                width: modalBoxRect.width * 0.6,
-                height: modalBoxRect.height,
+                position: 'absolute', top: 0, left: 0, bottom: 0, width: '100%',
+                transform: refVisible ? 'translateX(0)' : 'translateX(-100%)', transition: 'transform 0.3s ease',
                 background: '#ffffff', borderRadius: 0, padding: 20,
                 display: 'flex', flexDirection: 'column', gap: 12,
-                boxShadow: '0 20px 48px rgba(0,0,0,0.2)', boxSizing: 'border-box',
+                boxShadow: '8px 0 24px rgba(0,0,0,0.15)', boxSizing: 'border-box',
               }}
             >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -949,17 +992,11 @@ export const ModalInputResume: React.FC<ModalInputResumeProps> = ({ patient, ini
                     return filtered.map(({ item, idx }) => (
                       <tr
                         key={idx}
-                        onClick={() => {
-                          setLaboratChecked((prev) => {
-                            const next = new Set(prev);
-                            if (next.has(idx)) next.delete(idx); else next.add(idx);
-                            return next;
-                          });
-                        }}
-                        style={{ cursor: 'pointer', borderBottom: '1px solid #f3f4f6', background: laboratChecked.has(idx) ? '#eff6ff' : 'transparent' }}
+                        onClick={() => toggleBaris('hasil_laborat', barisLab(item))}
+                        style={{ cursor: 'pointer', borderBottom: '1px solid #f3f4f6', background: adaBaris(form.hasil_laborat, barisLab(item)) ? '#eff6ff' : 'transparent' }}
                       >
                         <td style={{ padding: '7px 10px', textAlign: 'center' }}>
-                          <input type="checkbox" checked={laboratChecked.has(idx)} onChange={() => {}} style={{ cursor: 'pointer' }} />
+                          <input type="checkbox" checked={adaBaris(form.hasil_laborat, barisLab(item))} onChange={() => {}} style={{ cursor: 'pointer' }} />
                         </td>
                         <td style={{ padding: '7px 10px', color: '#374151', whiteSpace: 'nowrap' }}>{item.tgl_periksa}</td>
                         <td style={{ padding: '7px 10px', color: '#374151', whiteSpace: 'nowrap' }}>{item.jam}</td>
@@ -971,25 +1008,6 @@ export const ModalInputResume: React.FC<ModalInputResumeProps> = ({ patient, ini
                 </tbody>
               </table>
             </div>
-            <button
-              type="button"
-              disabled={laboratChecked.size === 0}
-              onClick={() => {
-                const lines = laboratHistory
-                  .filter((_, idx) => laboratChecked.has(idx))
-                  .map((item) => `${item.pemeriksaan}: ${item.nilai} (Normal: ${item.nilai_rujukan || '-'})`);
-                if (lines.length > 0) {
-                  const existing = form.hasil_laborat ? form.hasil_laborat + '\n' : '';
-                  set('hasil_laborat', existing + lines.join('\n'));
-                }
-                setRefField(null);
-              }}
-              style={{
-                padding: '8px 16px', borderRadius: 0, border: 'none', alignSelf: 'flex-end',
-                background: laboratChecked.size === 0 ? '#9ca3af' : '#2563eb', color: '#fff',
-                cursor: laboratChecked.size === 0 ? 'not-allowed' : 'pointer', fontSize: 12, fontWeight: 500,
-              }}
-            >Masukan {laboratChecked.size > 0 ? `(${laboratChecked.size})` : ''}</button>
           </div>
         </div>
       )}
@@ -997,22 +1015,19 @@ export const ModalInputResume: React.FC<ModalInputResumeProps> = ({ patient, ini
       {/* Cari Riwayat Obat selama rawatan — checkbox multi-select spt
           Laboratorium. Sumber detail_pemberian_obat (GET
           /api/riwayat-obat-ranap). */}
-      {refField === 'obat_di_rs' && modalBoxRect && (
+      {refField === 'obat_di_rs' && (
         <div
           onClick={() => setRefField(null)}
-          style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.2)', zIndex: 10002 }}
+          style={{ position: 'fixed', top: 0, left: 0, bottom: 0, width: LEBAR_PANEL_KIRI, zIndex: 10002 }}
         >
             <div
               onClick={(e) => e.stopPropagation()}
               style={{
-                position: 'fixed',
-                top: modalBoxRect.top,
-                left: modalBoxRect.left,
-                width: modalBoxRect.width * 0.6,
-                height: modalBoxRect.height,
+                position: 'absolute', top: 0, left: 0, bottom: 0, width: '100%',
+                transform: refVisible ? 'translateX(0)' : 'translateX(-100%)', transition: 'transform 0.3s ease',
                 background: '#ffffff', borderRadius: 0, padding: 20,
                 display: 'flex', flexDirection: 'column', gap: 12,
-                boxShadow: '0 20px 48px rgba(0,0,0,0.2)', boxSizing: 'border-box',
+                boxShadow: '8px 0 24px rgba(0,0,0,0.15)', boxSizing: 'border-box',
               }}
             >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -1057,17 +1072,11 @@ export const ModalInputResume: React.FC<ModalInputResumeProps> = ({ patient, ini
                     return filtered.map(({ item, idx }) => (
                       <tr
                         key={idx}
-                        onClick={() => {
-                          setObatChecked((prev) => {
-                            const next = new Set(prev);
-                            if (next.has(idx)) next.delete(idx); else next.add(idx);
-                            return next;
-                          });
-                        }}
-                        style={{ cursor: 'pointer', borderBottom: '1px solid #f3f4f6', background: obatChecked.has(idx) ? '#eff6ff' : 'transparent' }}
+                        onClick={() => toggleBaris('obat_di_rs', barisObat(item))}
+                        style={{ cursor: 'pointer', borderBottom: '1px solid #f3f4f6', background: adaBaris(form.obat_di_rs, barisObat(item)) ? '#eff6ff' : 'transparent' }}
                       >
                         <td style={{ padding: '7px 10px', textAlign: 'center' }}>
-                          <input type="checkbox" checked={obatChecked.has(idx)} onChange={() => {}} style={{ cursor: 'pointer' }} />
+                          <input type="checkbox" checked={adaBaris(form.obat_di_rs, barisObat(item))} onChange={() => {}} style={{ cursor: 'pointer' }} />
                         </td>
                         <td style={{ padding: '7px 10px', color: '#374151', whiteSpace: 'nowrap' }}>{item.tgl_perawatan}</td>
                         <td style={{ padding: '7px 10px', color: '#374151', whiteSpace: 'nowrap' }}>{item.jam}</td>
@@ -1078,25 +1087,69 @@ export const ModalInputResume: React.FC<ModalInputResumeProps> = ({ patient, ini
                 </tbody>
               </table>
             </div>
-            <button
-              type="button"
-              disabled={obatChecked.size === 0}
-              onClick={() => {
-                const lines = obatHistory
-                  .filter((_, idx) => obatChecked.has(idx))
-                  .map((item) => `${item.nama_brng} - ${item.jml} ${item.kode_sat}`);
-                if (lines.length > 0) {
-                  const existing = form.obat_di_rs ? form.obat_di_rs + '\n' : '';
-                  set('obat_di_rs', existing + lines.join('\n'));
-                }
-                setRefField(null);
-              }}
-              style={{
-                padding: '8px 16px', borderRadius: 0, border: 'none', alignSelf: 'flex-end',
-                background: obatChecked.size === 0 ? '#9ca3af' : '#2563eb', color: '#fff',
-                cursor: obatChecked.size === 0 ? 'not-allowed' : 'pointer', fontSize: 12, fontWeight: 500,
-              }}
-            >Masukan {obatChecked.size > 0 ? `(${obatChecked.size})` : ''}</button>
+          </div>
+        </div>
+      )}
+
+      {/* Resep Pulang — HANYA resep_pulang pasien ini (GET /api/resep-pulang),
+          dikelompokkan per obat+aturan pakai. Klik baris langsung masuk/
+          keluar dari kolom Obat Pulang, sama pola panel Obat Selama Rawatan. */}
+      {refField === 'obat_pulang' && (
+        <div
+          onClick={() => setRefField(null)}
+          style={{ position: 'fixed', top: 0, left: 0, bottom: 0, width: LEBAR_PANEL_KIRI, zIndex: 10002 }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              position: 'absolute', top: 0, left: 0, bottom: 0, width: '100%',
+              transform: refVisible ? 'translateX(0)' : 'translateX(-100%)', transition: 'transform 0.3s ease',
+              background: '#ffffff', borderRadius: 0, padding: 20,
+              display: 'flex', flexDirection: 'column', gap: 12,
+              boxShadow: '8px 0 24px rgba(0,0,0,0.15)', boxSizing: 'border-box',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ fontSize: 14, fontWeight: 400, color: '#111827' }}>Resep Pulang</div>
+              <button type="button" onClick={() => setRefField(null)} style={{ border: 'none', background: 'none', fontSize: 20, cursor: 'pointer', color: '#9ca3af', lineHeight: 1 }}>×</button>
+            </div>
+            <div style={{ overflowY: 'auto', flex: 1, minHeight: 0, border: '1px solid #e5e7eb', borderRadius: 0 }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                <thead style={{ position: 'sticky', top: 0, zIndex: 1 }}>
+                  <tr>
+                    <th style={{ padding: '8px 10px', textAlign: 'center', fontSize: 11, fontWeight: 600, color: '#6b7280', borderBottom: '1px solid #e5e7eb', background: '#f9fafb', width: 30 }}></th>
+                    <th style={{ padding: '8px 10px', textAlign: 'left', fontSize: 11, fontWeight: 600, color: '#6b7280', borderBottom: '1px solid #e5e7eb', background: '#f9fafb' }}>Tanggal</th>
+                    <th style={{ padding: '8px 10px', textAlign: 'left', fontSize: 11, fontWeight: 600, color: '#6b7280', borderBottom: '1px solid #e5e7eb', background: '#f9fafb' }}>Jam</th>
+                    <th style={{ padding: '8px 10px', textAlign: 'left', fontSize: 11, fontWeight: 600, color: '#6b7280', borderBottom: '1px solid #e5e7eb', background: '#f9fafb' }}>Nama Obat</th>
+                    <th style={{ padding: '8px 10px', textAlign: 'left', fontSize: 11, fontWeight: 600, color: '#6b7280', borderBottom: '1px solid #e5e7eb', background: '#f9fafb' }}>Jumlah</th>
+                    <th style={{ padding: '8px 10px', textAlign: 'left', fontSize: 11, fontWeight: 600, color: '#6b7280', borderBottom: '1px solid #e5e7eb', background: '#f9fafb' }}>Aturan Pakai</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {resepPulangLoading ? (
+                    <tr><td colSpan={6} style={{ padding: 20, textAlign: 'center', color: '#6b7280' }}>Memuat...</td></tr>
+                  ) : resepPulangList.length === 0 ? (
+                    <tr><td colSpan={6} style={{ padding: 20, textAlign: 'center', color: '#9ca3af' }}>Belum ada resep pulang</td></tr>
+                  ) : resepPulangList.map((g, idx) => {
+                    const masuk = adaBaris(form.obat_pulang, barisResepPulang(g));
+                    return (
+                      <tr key={idx}
+                        onClick={() => toggleBaris('obat_pulang', barisResepPulang(g))}
+                        style={{ cursor: 'pointer', borderBottom: '1px solid #f3f4f6', background: masuk ? '#eff6ff' : 'transparent' }}>
+                        <td style={{ padding: '7px 10px', textAlign: 'center' }}>
+                          <input type="checkbox" checked={masuk} onChange={() => {}} style={{ cursor: 'pointer' }} />
+                        </td>
+                        <td style={{ padding: '7px 10px', color: '#374151', whiteSpace: 'nowrap' }}>{g.tanggal}</td>
+                        <td style={{ padding: '7px 10px', color: '#374151', whiteSpace: 'nowrap' }}>{g.jam}</td>
+                        <td style={{ padding: '7px 10px', color: '#111827' }}>{g.nama_brng || '-'}</td>
+                        <td style={{ padding: '7px 10px', color: '#374151', whiteSpace: 'nowrap' }}>{g.jml} {g.kode_sat}</td>
+                        <td style={{ padding: '7px 10px', color: '#374151' }}>{g.dosis || '-'}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
