@@ -798,8 +798,28 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
                           aksiAtas={[{ label: 'Pemeriksaan IGD', onClick: () => setPeriksaPatient(patient) }]}
                         />
                       </td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>
-                        <div style={{ fontSize: 12, color: '#000000', fontWeight: 700 }}>
+                      <td
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedPatient(patient);
+                          setPeriksaPatient(patient);
+                        }}
+                        title="Klik untuk membuka Pemeriksaan IGD"
+                        style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', cursor: 'pointer' }}
+                        onMouseEnter={(e) => {
+                          const el = e.currentTarget.firstElementChild as HTMLElement | null;
+                          if (el) {
+                            el.style.color = '#2563eb';
+                          }
+                        }}
+                        onMouseLeave={(e) => {
+                          const el = e.currentTarget.firstElementChild as HTMLElement | null;
+                          if (el) {
+                            el.style.color = '#000000';
+                          }
+                        }}
+                      >
+                        <div style={{ fontSize: 12, color: '#000000', fontWeight: 700, transition: 'color 0.15s' }}>
                           {patient.nm_pasien} <span style={{ color: '#6b7280', fontWeight: 400 }}>({patient.umur})</span>
                         </div>
                       </td>

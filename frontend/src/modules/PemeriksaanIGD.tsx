@@ -319,7 +319,12 @@ const getSignerEmail = async (nik: string, namaFallback: string): Promise<{ emai
 // ditaruh SEBARIS di satu container flex row yg sama — kalau hook ini
 // dipanggil di dalam TriaseDisplay, tombol Input Triase harus ikut pindah
 // ke situ juga (yg TIDAK diinginkan user).
-const useTriaseTte = (noRawat: string, refreshKey: number, patient: IGDPatient) => {
+const useTriaseTte = (
+  noRawat: string,
+  refreshKey: number,
+  patient: IGDPatient,
+  onEdit?: (jenis: 'primer' | 'sekunder', jenisData: any) => void,
+) => {
   const [data, setData] = React.useState<{ triase_primer?: any; triase_sekunder?: any } | null>(null);
   const [loading, setLoading] = React.useState(false);
   const [previewing, setPreviewing] = React.useState<'primer' | 'sekunder' | null>(null);
@@ -543,6 +548,7 @@ const useTriaseTte = (noRawat: string, refreshKey: number, patient: IGDPatient) 
     }
   };
 
+  const editButtonStyle: React.CSSProperties = { height: 30, padding: '0 12px', borderRadius: 0, border: '1px solid #f59e0b', background: '#fff', color: '#d97706', cursor: 'pointer', fontSize: 12, fontWeight: 500, display: 'flex', alignItems: 'center', gap: 6, boxSizing: 'border-box' };
   const previewButtonStyle: React.CSSProperties = { height: 30, padding: '0 12px', borderRadius: 0, border: '1px solid #1AB1E5', background: '#fff', color: '#1AB1E5', cursor: 'pointer', fontSize: 12, fontWeight: 500, display: 'flex', alignItems: 'center', gap: 6, boxSizing: 'border-box' };
   const iconButtonStyle = (disabled: boolean): React.CSSProperties => ({ width: 30, height: 30, borderRadius: 0, border: '1px solid #d1d5db', background: '#fff', color: disabled ? '#9ca3af' : '#374151', cursor: disabled ? 'default' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' });
 
@@ -552,13 +558,27 @@ const useTriaseTte = (noRawat: string, refreshKey: number, patient: IGDPatient) 
   // Input Triase; dokumen lainnya (kondisi langka) tetap pakai baris sendiri.
   const headerJenis: 'primer' | 'sekunder' | null = data?.triase_primer ? 'primer' : data?.triase_sekunder ? 'sekunder' : null;
 
-  // renderActionButtons — grup 4 tombol aksi dokumen (OTP/Download/TTD/
+  // renderActionButtons — grup tombol aksi dokumen (Edit/OTP/Download/TTD/
   // Preview) utk satu jenis (primer/sekunder), diekstrak jadi fungsi supaya
   // bisa dipakai baik di header (sebaris dgn Input Triase, kasus normal)
   // maupun di baris sendiri per-dokumen (fallback kasus langka dua-duanya
   // ada sekaligus).
   const renderActionButtons = (jenis: 'primer' | 'sekunder', jenisData: any) => (
     <React.Fragment>
+      {onEdit && (
+        <button
+          type="button" onClick={() => onEdit(jenis, jenisData)}
+          title="Edit data triase" style={editButtonStyle}
+          onMouseOver={(e) => { e.currentTarget.style.background = '#fffbeb'; }}
+          onMouseOut={(e) => { e.currentTarget.style.background = '#fff'; }}
+        >
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+          </svg>
+          Edit
+        </button>
+      )}
       <button
         type="button" onClick={() => handleMintaOtpUlang(jenis, jenisData)} disabled={requestingOtpJenis === jenis}
         title="Minta OTP Ulang (perbarui sesi Peruri)" style={iconButtonStyle(requestingOtpJenis === jenis)}
@@ -605,7 +625,12 @@ const useTriaseTte = (noRawat: string, refreshKey: number, patient: IGDPatient) 
 // penandatangan = DOKTER pemeriksa (kd_dokter/nm_dokter dari
 // buildAwalMedisPdfUntukTtd), BUKAN "Dokter/Petugas IGD" (nik) spt Triase
 // — getSignerEmail tetap generik & sudah fallback ke tabel dokter.
-const useAwalMedisTte = (noRawat: string, refreshKey: number, patient: IGDPatient) => {
+const useAwalMedisTte = (
+  noRawat: string,
+  refreshKey: number,
+  patient: IGDPatient,
+  onEdit?: (item: any) => void,
+) => {
   const [data, setData] = React.useState<any[] | null>(null);
   const [loading, setLoading] = React.useState(false);
   const [previewingIdx, setPreviewingIdx] = React.useState<number | null>(null);
@@ -821,16 +846,31 @@ const useAwalMedisTte = (noRawat: string, refreshKey: number, patient: IGDPatien
     }
   };
 
+  const editButtonStyle: React.CSSProperties = { height: 30, padding: '0 12px', borderRadius: 0, border: '1px solid #f59e0b', background: '#fff', color: '#d97706', cursor: 'pointer', fontSize: 12, fontWeight: 500, display: 'flex', alignItems: 'center', gap: 6, boxSizing: 'border-box' };
   const previewButtonStyle: React.CSSProperties = { height: 30, padding: '0 12px', borderRadius: 0, border: '1px solid #1AB1E5', background: '#fff', color: '#1AB1E5', cursor: 'pointer', fontSize: 12, fontWeight: 500, display: 'flex', alignItems: 'center', gap: 6, boxSizing: 'border-box' };
   const iconButtonStyle = (disabled: boolean): React.CSSProperties => ({ width: 30, height: 30, borderRadius: 0, border: '1px solid #d1d5db', background: '#fff', color: disabled ? '#9ca3af' : '#374151', cursor: disabled ? 'default' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' });
 
-  // headerIndex — entri PERTAMA (indeks 0) yg 4 tombol aksinya ditaruh
+  // headerIndex — entri PERTAMA (indeks 0) yg tombol aksinya ditaruh
   // sebaris dgn Input Awal Medis (dlm praktiknya biasanya cuma 1 entri per
   // kunjungan, sama asumsi dgn Triase primer/sekunder).
   const headerIndex: number | null = data && data.length > 0 ? 0 : null;
 
   const renderActionButtons = (idx: number, d: any) => (
     <React.Fragment>
+      {onEdit && (
+        <button
+          type="button" onClick={() => onEdit(d)}
+          title="Edit data awal medis" style={editButtonStyle}
+          onMouseOver={(e) => { e.currentTarget.style.background = '#fffbeb'; }}
+          onMouseOut={(e) => { e.currentTarget.style.background = '#fff'; }}
+        >
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+          </svg>
+          Edit
+        </button>
+      )}
       <button
         type="button" onClick={() => handleMintaOtpUlang(idx, d)} disabled={requestingOtpIdx === idx}
         title="Minta OTP Ulang (perbarui sesi Peruri)" style={iconButtonStyle(requestingOtpIdx === idx)}
@@ -1152,8 +1192,10 @@ export const PemeriksaanIGDView: React.FC<PemeriksaanIGDProps> = ({ patient, onB
   const [activeTab, setActiveTab] = React.useState<TabKey>('triase');
   const [showPatientInfo, setShowPatientInfo] = React.useState(false);
   const [showInputTriase, setShowInputTriase] = React.useState(false);
+  const [editTriase, setEditTriase] = React.useState<{ jalur: 'primer' | 'sekunder'; data: any } | null>(null);
   const [triaseRefreshKey, setTriaseRefreshKey] = React.useState(0);
   const [showInputAwalMedis, setShowInputAwalMedis] = React.useState(false);
+  const [editAwalMedis, setEditAwalMedis] = React.useState<any | null>(null);
   const [awalMedisRefreshKey, setAwalMedisRefreshKey] = React.useState(0);
   const [showInputAwalKeperawatan, setShowInputAwalKeperawatan] = React.useState(false);
   const [awalKeperawatanRefreshKey, setAwalKeperawatanRefreshKey] = React.useState(0);
@@ -1173,8 +1215,14 @@ export const PemeriksaanIGDView: React.FC<PemeriksaanIGDProps> = ({ patient, onB
     (item: SoapRalanItem) => user?.role === 'admin' || (!!user?.username && item.nip === user.username),
     [user],
   );
-  const triaseTte = useTriaseTte(patient.no_rawat, triaseRefreshKey, patient);
-  const awalMedisTte = useAwalMedisTte(patient.no_rawat, awalMedisRefreshKey, patient);
+  const triaseTte = useTriaseTte(patient.no_rawat, triaseRefreshKey, patient, (jalur, jenisData) => {
+    setEditTriase({ jalur, data: jenisData });
+    setShowInputTriase(true);
+  });
+  const awalMedisTte = useAwalMedisTte(patient.no_rawat, awalMedisRefreshKey, patient, (item) => {
+    setEditAwalMedis(item);
+    setShowInputAwalMedis(true);
+  });
   const { isCompact } = useBreakpoint();
   void isCompact;
   // Sidebar info pasien permanen di layar >=1366px (laptop/desktop umum),
@@ -1381,7 +1429,7 @@ export const PemeriksaanIGDView: React.FC<PemeriksaanIGDProps> = ({ patient, onB
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                     <button
                       type="button"
-                      onClick={() => setShowInputTriase(true)}
+                      onClick={() => { setEditTriase(null); setShowInputTriase(true); }}
                       style={{ padding: '8px 16px', borderRadius: 0, border: 'none', background: '#1AB1E5', color: '#fff', cursor: 'pointer', fontSize: 13, fontWeight: 500, display: 'flex', alignItems: 'center', gap: 6 }}
                       onMouseOver={(e) => { e.currentTarget.style.background = '#0891B2'; }}
                       onMouseOut={(e) => { e.currentTarget.style.background = '#1AB1E5'; }}
@@ -1411,7 +1459,7 @@ export const PemeriksaanIGDView: React.FC<PemeriksaanIGDProps> = ({ patient, onB
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                   <button
                     type="button"
-                    onClick={() => setShowInputAwalMedis(true)}
+                    onClick={() => { setEditAwalMedis(null); setShowInputAwalMedis(true); }}
                     style={{ padding: '8px 16px', borderRadius: 0, border: 'none', background: '#1AB1E5', color: '#fff', cursor: 'pointer', fontSize: 13, fontWeight: 500, display: 'flex', alignItems: 'center', gap: 6 }}
                     onMouseOver={(e) => { e.currentTarget.style.background = '#0891B2'; }}
                     onMouseOut={(e) => { e.currentTarget.style.background = '#1AB1E5'; }}
@@ -1538,17 +1586,19 @@ export const PemeriksaanIGDView: React.FC<PemeriksaanIGDProps> = ({ patient, onB
 
       <ModalInputTriase
         isOpen={showInputTriase}
-        onClose={() => setShowInputTriase(false)}
+        onClose={() => { setShowInputTriase(false); setEditTriase(null); }}
         patient={patient}
         user={user}
+        editData={editTriase}
         onSuccess={() => setTriaseRefreshKey((k) => k + 1)}
       />
 
       <ModalInputAwalMedisIGD
         isOpen={showInputAwalMedis}
-        onClose={() => setShowInputAwalMedis(false)}
+        onClose={() => { setShowInputAwalMedis(false); setEditAwalMedis(null); }}
         patient={patient}
         user={user}
+        editData={editAwalMedis}
         onSuccess={() => setAwalMedisRefreshKey((k) => k + 1)}
       />
 

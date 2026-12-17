@@ -14,7 +14,17 @@ interface ModalInputAwalMedisIGDProps {
   patient: any;
   onSuccess?: () => void;
   user?: AppUser;
+  editData?: any | null;
 }
+
+const splitDateTimeAwalMedis = (raw?: string): { date: string; time: string } => {
+  const s = (raw || '').trim();
+  const dmy = s.match(/^(\d{2})\/(\d{2})\/(\d{4})[ T](\d{2}:\d{2})/);
+  if (dmy) return { date: `${dmy[3]}-${dmy[2]}-${dmy[1]}`, time: dmy[4] };
+  const iso = s.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/);
+  if (iso) return { date: iso[1], time: iso[2] };
+  return { date: localDateStr(), time: localTimeStr() };
+};
 
 // Enum PERSIS kolom penilaian_medis_igd (DESCRIBE, dicek langsung ke DB —
 // bukan tebakan) & pilihan ComboBox di RMPenilaianAwalMedisIGD.java.
@@ -79,7 +89,8 @@ const SectionTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => 
 // POST /api/asuhan-medis-igd/simpan (INSERT SAJA, no_rawat PRIMARY KEY —
 // padanan BtnSimpan/simpan() Java, BUKAN BtnEdit/ganti() krn belum ada
 // alur koreksi data tersimpan).
-export const ModalInputAwalMedisIGD: React.FC<ModalInputAwalMedisIGDProps> = ({ isOpen, onClose, patient, onSuccess, user }) => {
+export const ModalInputAwalMedisIGD: React.FC<ModalInputAwalMedisIGDProps> = ({ isOpen, onClose, patient, onSuccess, user, editData }) => {
+  const isEdit = Boolean(editData);
   const [mounted, setMounted] = React.useState(false);
   const [visible, setVisible] = React.useState(false);
 
@@ -145,15 +156,9 @@ export const ModalInputAwalMedisIGD: React.FC<ModalInputAwalMedisIGDProps> = ({ 
   const [memuatOtomatis, setMemuatOtomatis] = React.useState(false);
 
   // Dokter default = user yang login (konvensi username akun = kd_dokter) —
-  // PERSIS isCek() di Java: cek dulu ke tabel dokter (kd_dokter=?), BUKAN
-  // asal percaya user.full_name, krn user yg login belum tentu dokter
-  // (mis. perawat/admin) — kalau kodenya tidak ketemu di tabel dokter,
-  // dibiarkan kosong supaya wajib dicari manual lewat combobox Dokter.
-  // Role "admin" DIKECUALIKAN eksplisit (bukan cuma andalkan username tidak
-  // match kd_dokter) — per permintaan user, admin yg login TIDAK ikut
-  // auto-fill sekalipun usernamenya kebetulan sama dgn kd_dokter tertentu.
+  // hanya dijalankan pada mode input baru (bukan mode edit).
   React.useEffect(() => {
-    if (!isOpen || !user?.username || user.role === 'admin') return;
+    if (!isOpen || isEdit || !user?.username || user.role === 'admin') return;
     (async () => {
       const res = await fetch(`/api/dokter?search=${encodeURIComponent(user.username)}`);
       if (!res.ok) return;
@@ -164,7 +169,7 @@ export const ModalInputAwalMedisIGD: React.FC<ModalInputAwalMedisIGDProps> = ({ 
         setDokterNama(match.nm_dokter);
       }
     })();
-  }, [isOpen, user]);
+  }, [isOpen, isEdit, user]);
 
   // searchDokterList — query kosong = backend kembalikan SEMUA dokter aktif
   // (LIMIT 100, urut nama), dipakai onFocus supaya begitu kursor masuk
@@ -290,10 +295,96 @@ export const ModalInputAwalMedisIGD: React.FC<ModalInputAwalMedisIGDProps> = ({ 
     }
   }, [patient?.no_rawat]);
 
-  // Otomatis saat modal dibuka (hanya mengisi kolom kosong).
+  // Inisialisasi form saat modal dibuka:
+  // - Mode edit (editData ada): prefill seluruh kolom dari data tersimpan
+  //   (tanpa menjalankan auto-fill dari Triase/Keperawatan).
+  // - Mode input baru (editData null): reset ke default bersih lalu jalankan
+  //   isiOtomatis(false) untuk mengisi kolom kosong dari Triase/Keperawatan.
   React.useEffect(() => {
-    if (isOpen) void isiOtomatis(false);
-  }, [isOpen, isiOtomatis]);
+    if (!isOpen) return;
+    if (editData) {
+      const dt = splitDateTimeAwalMedis(editData.tanggal);
+      setTglAsuhan(dt.date);
+      setJamAsuhan(dt.time);
+      setDokterKode(editData.kd_dokter || '');
+      setDokterNama(editData.nm_dokter || '');
+      setAnamnesis(editData.anamnesis || ANAMNESIS_OPTIONS[0]);
+      setHubungan(editData.hubungan || '');
+      setKeluhanUtama(editData.keluhan_utama || '');
+      setRps(editData.rps || '');
+      setRpk(editData.rpk || '');
+      setRpd(editData.rpd || '');
+      setRpo(editData.rpo || '');
+      setAlergi(editData.alergi || '');
+      setKeadaan(editData.keadaan || KEADAAN_OPTIONS[0]);
+      setKesadaran(editData.kesadaran || KESADARAN_OPTIONS[0]);
+      setGcs(editData.gcs || '');
+      setTb(editData.tb || '');
+      setBb(editData.bb || '');
+      setTd(editData.td || '');
+      setNadi(editData.nadi || '');
+      setRr(editData.rr || '');
+      setSuhu(editData.suhu || '');
+      setSpo(editData.spo || '');
+      setKepala(editData.kepala || FISIK_OPTIONS[0]);
+      setMata(editData.mata || FISIK_OPTIONS[0]);
+      setGigi(editData.gigi || FISIK_OPTIONS[0]);
+      setLeher(editData.leher || FISIK_OPTIONS[0]);
+      setThoraks(editData.thoraks || FISIK_OPTIONS[0]);
+      setAbdomen(editData.abdomen || FISIK_OPTIONS[0]);
+      setGenital(editData.genital || FISIK_OPTIONS[0]);
+      setEkstremitas(editData.ekstremitas || FISIK_OPTIONS[0]);
+      setKetFisik(editData.ket_fisik || '');
+      setKetLokalis(editData.ket_lokalis || '');
+      setEkg(editData.ekg || '');
+      setRad(editData.rad || '');
+      setLab(editData.lab || '');
+      setDiagnosis(editData.diagnosis || '');
+      setTata(editData.tata || '');
+      setInfoOtomatis(null);
+      return;
+    }
+
+    setTglAsuhan(localDateStr());
+    setJamAsuhan(localTimeStr());
+    setDokterKode('');
+    setDokterNama('');
+    setAnamnesis(ANAMNESIS_OPTIONS[0]);
+    setHubungan('');
+    setKeluhanUtama('');
+    setRps('');
+    setRpk('');
+    setRpd('');
+    setRpo('');
+    setAlergi('');
+    setKeadaan(KEADAAN_OPTIONS[0]);
+    setKesadaran(KESADARAN_OPTIONS[0]);
+    setGcs('');
+    setTb('');
+    setBb('');
+    setTd('');
+    setNadi('');
+    setRr('');
+    setSuhu('');
+    setSpo('');
+    setKepala(FISIK_OPTIONS[0]);
+    setMata(FISIK_OPTIONS[0]);
+    setGigi(FISIK_OPTIONS[0]);
+    setLeher(FISIK_OPTIONS[0]);
+    setThoraks(FISIK_OPTIONS[0]);
+    setAbdomen(FISIK_OPTIONS[0]);
+    setGenital(FISIK_OPTIONS[0]);
+    setEkstremitas(FISIK_OPTIONS[0]);
+    setKetFisik('');
+    setKetLokalis('');
+    setEkg('');
+    setRad('');
+    setLab('');
+    setDiagnosis('');
+    setTata('');
+    setInfoOtomatis(null);
+    void isiOtomatis(false);
+  }, [isOpen, editData, isiOtomatis]);
 
   // Validasi urutan sama dgn BtnSimpanActionPerformed (RMPenilaianAwalMedisIGD.java).
   const validationError = (): string | null => {
@@ -354,14 +445,15 @@ export const ModalInputAwalMedisIGD: React.FC<ModalInputAwalMedisIGDProps> = ({ 
 
     setSaving(true);
     try {
-      const res = await fetch('/api/asuhan-medis-igd/simpan', {
-        method: 'POST',
+      const endpoint = isEdit ? '/api/asuhan-medis-igd/update' : '/api/asuhan-medis-igd/simpan';
+      const res = await fetch(endpoint, {
+        method: isEdit ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Gagal menyimpan awal medis');
-      Swal.fire({ icon: 'success', title: 'Berhasil', text: 'Awal medis berhasil disimpan', confirmButtonColor: '#1AB1E5' });
+      if (!res.ok) throw new Error(data.error || (isEdit ? 'Gagal memperbarui awal medis' : 'Gagal menyimpan awal medis'));
+      Swal.fire({ icon: 'success', title: 'Berhasil', text: isEdit ? 'Awal medis berhasil diperbarui' : 'Awal medis berhasil disimpan', showConfirmButton: false, timer: 2000 });
       muatUlangSaranSoap();
       onSuccess?.();
       onClose();
@@ -716,7 +808,7 @@ export const ModalInputAwalMedisIGD: React.FC<ModalInputAwalMedisIGDProps> = ({ 
             onMouseOver={(e) => { if (!saving) e.currentTarget.style.background = '#0891B2'; }}
             onMouseOut={(e) => { if (!saving) e.currentTarget.style.background = '#1AB1E5'; }}
           >
-            {saving ? 'Menyimpan...' : 'Simpan Awal Medis'}
+            {saving ? 'Menyimpan...' : isEdit ? 'Simpan Perubahan Awal Medis' : 'Simpan Awal Medis'}
           </button>
         </div>
       </div>

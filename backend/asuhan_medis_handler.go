@@ -245,3 +245,47 @@ func saveAsuhanMedisIGD(db *sql.DB) gin.HandlerFunc {
 		c.JSON(http.StatusOK, gin.H{"message": "Awal medis berhasil disimpan"})
 	}
 }
+
+// updateAsuhanMedisIGD — PUT /api/asuhan-medis-igd/update, padanan
+// BtnEditActionPerformed -> ganti() di RMPenilaianAwalMedisIGD.java.
+func updateAsuhanMedisIGD(db *sql.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var req saveAsuhanMedisIGDRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Data tidak lengkap: " + err.Error()})
+			return
+		}
+
+		var exists int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM penilaian_medis_igd WHERE no_rawat = ?`, req.NoRawat).Scan(&exists); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		if exists == 0 {
+			c.JSON(http.StatusNotFound, gin.H{"error": "Data awal medis tidak ditemukan untuk kunjungan ini."})
+			return
+		}
+
+		_, err := db.Exec(`
+			UPDATE penilaian_medis_igd SET
+				tanggal = ?, kd_dokter = ?, anamnesis = ?, hubungan = ?, keluhan_utama = ?,
+				rps = ?, rpd = ?, rpk = ?, rpo = ?, alergi = ?,
+				keadaan = ?, gcs = ?, kesadaran = ?, td = ?, nadi = ?, rr = ?, suhu = ?, spo = ?, bb = ?, tb = ?,
+				kepala = ?, mata = ?, gigi = ?, leher = ?, thoraks = ?, abdomen = ?, genital = ?, ekstremitas = ?,
+				ket_fisik = ?, ket_lokalis = ?, ekg = ?, rad = ?, lab = ?, diagnosis = ?, tata = ?
+			WHERE no_rawat = ?`,
+			req.Tanggal, req.KdDokter, req.Anamnesis, req.Hubungan, req.KeluhanUtama,
+			req.RPS, req.RPD, req.RPK, req.RPO, req.Alergi,
+			req.Keadaan, req.GCS, req.Kesadaran, req.TD, req.Nadi, req.RR, req.Suhu, req.SpO, req.BB, req.TB,
+			req.Kepala, req.Mata, req.Gigi, req.Leher, req.Thoraks, req.Abdomen, req.Genital, req.Ekstremitas,
+			req.KetFisik, req.KetLokalis, req.EKG, req.Rad, req.Lab, req.Diagnosis, req.Tata,
+			req.NoRawat,
+		)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+
+		c.JSON(http.StatusOK, gin.H{"message": "Awal medis berhasil diperbarui"})
+	}
+}

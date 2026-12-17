@@ -977,6 +977,8 @@ type TriaseIGDResponse struct {
 }
 
 type TriaseIGDPrimerDetail struct {
+	TglKunjungan         string                    `json:"tgl_kunjungan,omitempty"`
+	KodeKasus            string                    `json:"kode_kasus,omitempty"`
 	CaraMasuk            string                    `json:"cara_masuk"`
 	AlatTransportasi     string                    `json:"alat_transportasi"`
 	AlasanKedatangan     string                    `json:"alasan_kedatangan"`
@@ -1000,6 +1002,8 @@ type TriaseIGDPrimerDetail struct {
 }
 
 type TriaseIGDSekunderDetail struct {
+	TglKunjungan         string                    `json:"tgl_kunjungan,omitempty"`
+	KodeKasus            string                    `json:"kode_kasus,omitempty"`
 	CaraMasuk            string                    `json:"cara_masuk"`
 	AlatTransportasi     string                    `json:"alat_transportasi"`
 	AlasanKedatangan     string                    `json:"alasan_kedatangan"`
@@ -1028,6 +1032,7 @@ type PemeriksaanTriaseDetail struct {
 }
 
 type PemeriksaanTriaseDetailRow struct {
+	KodeSkala        string `json:"kode_skala,omitempty"`
 	PengkajianSkala1 string `json:"pengkajian_skala1,omitempty"`
 	PengkajianSkala2 string `json:"pengkajian_skala2,omitempty"`
 	PengkajianSkala3 string `json:"pengkajian_skala3,omitempty"`
@@ -1065,6 +1070,8 @@ func getTriaseIGD(db *sql.DB) gin.HandlerFunc {
 func getTriaseIGDPrimerDetail(db *sql.DB, noRawat string) *TriaseIGDPrimerDetail {
 	query := `
 		SELECT
+			COALESCE(DATE_FORMAT(data_triase_igd.tgl_kunjungan, '%Y-%m-%d %H:%i:%s'), '') as tgl_kunjungan,
+			COALESCE(data_triase_igd.kode_kasus, '') as kode_kasus,
 			COALESCE(data_triase_igd.cara_masuk, '') as cara_masuk,
 			COALESCE(data_triase_igd.alat_transportasi, '') as alat_transportasi,
 			COALESCE(data_triase_igd.alasan_kedatangan, '') as alasan_kedatangan,
@@ -1092,6 +1099,8 @@ func getTriaseIGDPrimerDetail(db *sql.DB, noRawat string) *TriaseIGDPrimerDetail
 
 	var triase TriaseIGDPrimerDetail
 	err := db.QueryRow(query, noRawat).Scan(
+		&triase.TglKunjungan,
+		&triase.KodeKasus,
 		&triase.CaraMasuk,
 		&triase.AlatTransportasi,
 		&triase.AlasanKedatangan,
@@ -1131,6 +1140,8 @@ func getTriaseIGDPrimerDetail(db *sql.DB, noRawat string) *TriaseIGDPrimerDetail
 func getTriaseIGDSekunderDetail(db *sql.DB, noRawat string) *TriaseIGDSekunderDetail {
 	query := `
 		SELECT
+			COALESCE(DATE_FORMAT(data_triase_igd.tgl_kunjungan, '%Y-%m-%d %H:%i:%s'), '') as tgl_kunjungan,
+			COALESCE(data_triase_igd.kode_kasus, '') as kode_kasus,
 			COALESCE(data_triase_igd.cara_masuk, '') as cara_masuk,
 			COALESCE(data_triase_igd.alat_transportasi, '') as alat_transportasi,
 			COALESCE(data_triase_igd.alasan_kedatangan, '') as alasan_kedatangan,
@@ -1157,6 +1168,8 @@ func getTriaseIGDSekunderDetail(db *sql.DB, noRawat string) *TriaseIGDSekunderDe
 
 	var triase TriaseIGDSekunderDetail
 	err := db.QueryRow(query, noRawat).Scan(
+		&triase.TglKunjungan,
+		&triase.KodeKasus,
 		&triase.CaraMasuk,
 		&triase.AlatTransportasi,
 		&triase.AlasanKedatangan,
@@ -1230,12 +1243,12 @@ func getTriaseSkalaDetail(db *sql.DB, noRawat string, skala int) []PemeriksaanTr
 
 		// Get detail pengkajian for this pemeriksaan
 		detailQuery := fmt.Sprintf(`
-			SELECT %s.%s
+			SELECT %s.%s, %s.%s
 			FROM %s
 			INNER JOIN %s ON %s.%s = %s.%s
 			WHERE %s.kode_pemeriksaan = ? AND %s.no_rawat = ?
 			ORDER BY %s.%s
-		`, masterTableName, pengkajianField, masterTableName, tableName,
+		`, tableName, skalaField, masterTableName, pengkajianField, masterTableName, tableName,
 			masterTableName, skalaField, tableName, skalaField,
 			masterTableName, tableName, tableName, skalaField)
 
@@ -1243,9 +1256,9 @@ func getTriaseSkalaDetail(db *sql.DB, noRawat string, skala int) []PemeriksaanTr
 		if err == nil {
 			defer detailRows.Close()
 			for detailRows.Next() {
-				var pengkajian string
-				if err := detailRows.Scan(&pengkajian); err == nil {
-					detail := PemeriksaanTriaseDetailRow{}
+				var kodeSkala, pengkajian string
+				if err := detailRows.Scan(&kodeSkala, &pengkajian); err == nil {
+					detail := PemeriksaanTriaseDetailRow{KodeSkala: kodeSkala}
 					switch skala {
 					case 1:
 						detail.PengkajianSkala1 = pengkajian

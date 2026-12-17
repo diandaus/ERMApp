@@ -142,6 +142,35 @@ type saveTriaseRequest struct {
 
 	SkalaNomor int      `json:"skala_nomor" binding:"required"` // 1/2 (primer) atau 3/4/5 (sekunder)
 	SkalaKode  []string `json:"skala_kode" binding:"required"`  // minimal 1 (Valid.textKosong di Java jg wajibkan ini)
+	OldJalur   string   `json:"old_jalur"`                      // opsional utk PUT update saat user ganti jalur primer <-> sekunder
+}
+
+func validateTriaseRequest(req *saveTriaseRequest) string {
+	if req.Jalur != "primer" && req.Jalur != "sekunder" {
+		return "jalur harus 'primer' atau 'sekunder'"
+	}
+	if req.Jalur == "primer" {
+		if strings.TrimSpace(req.KeluhanUtama) == "" {
+			return "Keluhan Utama wajib diisi"
+		}
+		if req.KebutuhanKhusus == "" {
+			return "Kebutuhan Khusus wajib diisi"
+		}
+		if req.SkalaNomor != 1 && req.SkalaNomor != 2 {
+			return "skala_nomor harus 1 atau 2 utk jalur primer"
+		}
+	} else {
+		if strings.TrimSpace(req.AnamnesaSingkat) == "" {
+			return "Anamnesa Singkat wajib diisi"
+		}
+		if req.SkalaNomor != 3 && req.SkalaNomor != 4 && req.SkalaNomor != 5 {
+			return "skala_nomor harus 3, 4, atau 5 utk jalur sekunder"
+		}
+	}
+	if len(req.SkalaKode) == 0 {
+		return "Minimal 1 checklist Skala harus dicentang"
+	}
+	return ""
 }
 
 // POST /api/triase-igd/simpan
@@ -153,35 +182,8 @@ func saveTriaseIGD(db *sql.DB) gin.HandlerFunc {
 			return
 		}
 
-		if req.Jalur != "primer" && req.Jalur != "sekunder" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "jalur harus 'primer' atau 'sekunder'"})
-			return
-		}
-		if req.Jalur == "primer" {
-			if strings.TrimSpace(req.KeluhanUtama) == "" {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "Keluhan Utama wajib diisi"})
-				return
-			}
-			if req.KebutuhanKhusus == "" {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "Kebutuhan Khusus wajib diisi"})
-				return
-			}
-			if req.SkalaNomor != 1 && req.SkalaNomor != 2 {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "skala_nomor harus 1 atau 2 utk jalur primer"})
-				return
-			}
-		} else {
-			if strings.TrimSpace(req.AnamnesaSingkat) == "" {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "Anamnesa Singkat wajib diisi"})
-				return
-			}
-			if req.SkalaNomor != 3 && req.SkalaNomor != 4 && req.SkalaNomor != 5 {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "skala_nomor harus 3, 4, atau 5 utk jalur sekunder"})
-				return
-			}
-		}
-		if len(req.SkalaKode) == 0 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Minimal 1 checklist Skala harus dicentang"})
+		if errMsg := validateTriaseRequest(&req); errMsg != "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": errMsg})
 			return
 		}
 
@@ -253,5 +255,155 @@ func saveTriaseIGD(db *sql.DB) gin.HandlerFunc {
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"message": "Triase berhasil disimpan"})
+	}
+}
+
+// PUT /api/triase-igd/update — perbarui data triase IGD yang sudah tersimpan
+// (header data_triase_igd + data_triase_igdprimer/sekunder + checklist skala).
+// Mendukung perubahan jalur (primer <-> sekunder) maupun perubahan skala (1..5)
+// dalam satu transaksi atomik.
+func updateTriaseIGD(db *sql.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var req saveTriaseRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+
+		if errMsg := validateTriaseRequest(&req); errMsg != "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": errMsg})
+			return
+		}
+
+		var exists int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM data_triase_igd WHERE no_rawat = ?`, req.NoRawat).Scan(&exists); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		if exists == 0 {
+			c.JSON(http.StatusNotFound, gin.H{"error": "Data triase tidak ditemukan untuk no_rawat ini"})
+			return
+		}
+
+		tx, err := db.Begin()
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		rollback := func(msg string) {
+			tx.Rollback()
+			c.JSON(http.StatusInternalServerError, gin.H{"error": msg})
+		}
+
+		// 1. Update header data_triase_igd
+		_, err = tx.Exec(`
+			UPDATE data_triase_igd SET
+				tgl_kunjungan = ?, cara_masuk = ?, alat_transportasi = ?, alasan_kedatangan = ?,
+				keterangan_kedatangan = ?, kode_kasus = ?, tekanan_darah = ?, nadi = ?,
+				pernapasan = ?, suhu = ?, saturasi_o2 = ?, nyeri = ?
+			WHERE no_rawat = ?
+		`, req.TglKunjungan+" "+req.JamKunjungan+":00", req.CaraMasuk, req.AlatTransportasi,
+			req.AlasanKedatangan, req.KeteranganKedatangan, req.KodeKasus,
+			req.Tensi, req.Nadi, req.Respirasi, req.Suhu, req.Saturasi, req.Nyeri, req.NoRawat)
+		if err != nil {
+			rollback("Gagal memperbarui data_triase_igd: " + err.Error())
+			return
+		}
+
+		tanggalTriase := req.TglTriase + " " + req.JamTriase + ":00"
+
+		if req.Jalur == "primer" {
+			// Jika sebelumnya sekunder, bersihkan baris sekunder & skala 3-5
+			if req.OldJalur == "sekunder" {
+				if _, err = tx.Exec(`DELETE FROM data_triase_igdsekunder WHERE no_rawat = ?`, req.NoRawat); err != nil {
+					rollback("Gagal menghapus data_triase_igdsekunder lama: " + err.Error())
+					return
+				}
+				for _, s := range []int{3, 4, 5} {
+					if _, err = tx.Exec(fmt.Sprintf(`DELETE FROM data_triase_igddetail_skala%d WHERE no_rawat = ?`, s), req.NoRawat); err != nil {
+						rollback(fmt.Sprintf("Gagal menghapus data_triase_igddetail_skala%d lama: %s", s, err.Error()))
+						return
+					}
+				}
+			}
+
+			_, err = tx.Exec(`
+				INSERT INTO data_triase_igdprimer
+					(no_rawat, keluhan_utama, kebutuhan_khusus, catatan, plan, tanggaltriase, nik)
+				VALUES (?, ?, ?, ?, ?, ?, ?)
+				ON DUPLICATE KEY UPDATE
+					keluhan_utama = VALUES(keluhan_utama),
+					kebutuhan_khusus = VALUES(kebutuhan_khusus),
+					catatan = VALUES(catatan),
+					plan = VALUES(plan),
+					tanggaltriase = VALUES(tanggaltriase),
+					nik = VALUES(nik)
+			`, req.NoRawat, req.KeluhanUtama, req.KebutuhanKhusus, req.Catatan, req.Plan, tanggalTriase, req.PetugasNik)
+			if err != nil {
+				rollback("Gagal memperbarui data_triase_igdprimer: " + err.Error())
+				return
+			}
+
+			for _, s := range []int{1, 2} {
+				if _, err = tx.Exec(fmt.Sprintf(`DELETE FROM data_triase_igddetail_skala%d WHERE no_rawat = ?`, s), req.NoRawat); err != nil {
+					rollback(fmt.Sprintf("Gagal mereset data_triase_igddetail_skala%d: %s", s, err.Error()))
+					return
+				}
+			}
+		} else {
+			// Jika sebelumnya primer, bersihkan baris primer & skala 1-2
+			if req.OldJalur == "primer" {
+				if _, err = tx.Exec(`DELETE FROM data_triase_igdprimer WHERE no_rawat = ?`, req.NoRawat); err != nil {
+					rollback("Gagal menghapus data_triase_igdprimer lama: " + err.Error())
+					return
+				}
+				for _, s := range []int{1, 2} {
+					if _, err = tx.Exec(fmt.Sprintf(`DELETE FROM data_triase_igddetail_skala%d WHERE no_rawat = ?`, s), req.NoRawat); err != nil {
+						rollback(fmt.Sprintf("Gagal menghapus data_triase_igddetail_skala%d lama: %s", s, err.Error()))
+						return
+					}
+				}
+			}
+
+			_, err = tx.Exec(`
+				INSERT INTO data_triase_igdsekunder
+					(no_rawat, anamnesa_singkat, catatan, plan, tanggaltriase, nik)
+				VALUES (?, ?, ?, ?, ?, ?)
+				ON DUPLICATE KEY UPDATE
+					anamnesa_singkat = VALUES(anamnesa_singkat),
+					catatan = VALUES(catatan),
+					plan = VALUES(plan),
+					tanggaltriase = VALUES(tanggaltriase),
+					nik = VALUES(nik)
+			`, req.NoRawat, req.AnamnesaSingkat, req.Catatan, req.Plan, tanggalTriase, req.PetugasNik)
+			if err != nil {
+				rollback("Gagal memperbarui data_triase_igdsekunder: " + err.Error())
+				return
+			}
+
+			for _, s := range []int{3, 4, 5} {
+				if _, err = tx.Exec(fmt.Sprintf(`DELETE FROM data_triase_igddetail_skala%d WHERE no_rawat = ?`, s), req.NoRawat); err != nil {
+					rollback(fmt.Sprintf("Gagal mereset data_triase_igddetail_skala%d: %s", s, err.Error()))
+					return
+				}
+			}
+		}
+
+		// 3. Insert ulang checklist skala terpilih
+		detailTable := fmt.Sprintf("data_triase_igddetail_skala%d", req.SkalaNomor)
+		kodeCol := fmt.Sprintf("kode_skala%d", req.SkalaNomor)
+		insertDetailQuery := fmt.Sprintf(`INSERT INTO %s (no_rawat, %s) VALUES (?, ?)`, detailTable, kodeCol)
+		for _, kode := range req.SkalaKode {
+			if _, err = tx.Exec(insertDetailQuery, req.NoRawat, kode); err != nil {
+				rollback(fmt.Sprintf("Gagal menyimpan %s: %s", detailTable, err.Error()))
+				return
+			}
+		}
+
+		if err := tx.Commit(); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"message": "Triase berhasil diperbarui"})
 	}
 }

@@ -14,7 +14,28 @@ interface ModalInputTriaseProps {
   patient: any;
   onSuccess?: () => void;
   user?: AppUser;
+  editData?: { jalur: 'primer' | 'sekunder'; data: any } | null;
 }
+
+const splitDateTime = (raw?: string): { date: string; time: string } => {
+  const s = (raw || '').trim();
+  const iso = s.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/);
+  if (iso) return { date: iso[1], time: iso[2] };
+  const dmy = s.match(/^(\d{2})\/(\d{2})\/(\d{4})[ T](\d{2}:\d{2})/);
+  if (dmy) return { date: `${dmy[3]}-${dmy[2]}-${dmy[1]}`, time: dmy[4] };
+  return { date: localDateStr(), time: localTimeStr() };
+};
+
+const extractKodeSkala = (skalaList?: any[]): Set<string> => {
+  const s = new Set<string>();
+  if (!Array.isArray(skalaList)) return s;
+  for (const item of skalaList) {
+    for (const det of item?.details || []) {
+      if (det?.kode_skala) s.add(String(det.kode_skala));
+    }
+  }
+  return s;
+};
 
 type MacamKasus = { kode_kasus: string; macam_kasus: string };
 type SkalaItem = { kode_pemeriksaan: string; nama_pemeriksaan: string; kode_skala: string; pengkajian: string };
@@ -240,7 +261,8 @@ const SkalaSubTab: React.FC<{ label: string; active: boolean; count: number; onC
 // — validasi client-side urutan sama dgn BtnSimpanActionPerformed (lihat
 // validationError()), transaksi 3-tabel (header + primer/sekunder +
 // detail skala) ditangani backend (triase_igd_handler.go).
-export const ModalInputTriase: React.FC<ModalInputTriaseProps> = ({ isOpen, onClose, patient, onSuccess, user }) => {
+export const ModalInputTriase: React.FC<ModalInputTriaseProps> = ({ isOpen, onClose, patient, onSuccess, user, editData }) => {
+  const isEdit = Boolean(editData?.data);
   // mounted tetap true selama animasi keluar (300ms) berjalan, supaya
   // panel tidak langsung hilang begitu isOpen jadi false.
   const [mounted, setMounted] = React.useState(false);
@@ -313,19 +335,150 @@ export const ModalInputTriase: React.FC<ModalInputTriaseProps> = ({ isOpen, onCl
 
   const [saving, setSaving] = React.useState(false);
 
-  // Dokter/Petugas IGD default = user yang login (konvensi AddUserModal:
-  // username akun = nik/kd_dokter) — tetap bisa diganti manual lewat
-  // combobox Dokter/Petugas IGD kalau perlu. Role "admin" DIKECUALIKAN
-  // eksplisit (sama pola dgn ModalInputAwalMedisIGD.tsx) — admin yg login
-  // TIDAK ikut auto-fill, field dibiarkan kosong wajib dicari manual.
+  // Inisialisasi form tiap kali modal dibuka:
+  // - Mode edit (editData ada): prefill seluruh field header, vitals, jalur,
+  //   checklist skala, catatan, plan, waktu & petugas dari data tersimpan.
+  // - Mode input baru (editData null): reset form ke default bersih + isi
+  //   petugas dari akun login (kecuali admin).
   React.useEffect(() => {
-    if (isOpen && user?.username && user.role !== 'admin') {
+    if (!isOpen) return;
+    if (editData?.data) {
+      const d = editData.data;
+      const kunj = splitDateTime(d.tgl_kunjungan);
+      const tri = splitDateTime(d.tanggaltriase);
+      setTglKunjungan(kunj.date);
+      setJamKunjungan(kunj.time);
+      setCaraMasuk(d.cara_masuk || 'Jalan');
+      setAlatTransportasi(d.alat_transportasi || '-');
+      setAlasanKedatangan(d.alasan_kedatangan || '-');
+      setKeteranganKedatangan(d.keterangan_kedatangan || '');
+      if (d.kode_kasus) setKodeKasus(d.kode_kasus);
+      setJalurTriase(editData.jalur);
+
+      const tensi = d.tekanan_darah || '';
+      const nadi = d.nadi || '';
+      const respirasi = d.pernapasan || '';
+      const suhu = d.suhu || '';
+      const saturasi = d.saturasi_o2 || '';
+      const nyeri = d.nyeri || '';
+      const nik = d.nik || '';
+      const nama = d.nama || '';
+      const catatan = d.catatan || '';
+
+      setPrimerTensi(tensi);
+      setPrimerNadi(nadi);
+      setPrimerRespirasi(respirasi);
+      setPrimerSuhu(suhu);
+      setPrimerSaturasi(saturasi);
+      setPrimerNyeri(nyeri);
+      setPrimerPetugasNik(nik);
+      setPrimerPetugasNama(nama);
+      setPrimerTglTriase(tri.date);
+      setPrimerJamTriase(tri.time);
+      setCatatanPrimer(catatan);
+
+      setSekunderTensi(tensi);
+      setSekunderNadi(nadi);
+      setSekunderRespirasi(respirasi);
+      setSekunderSuhu(suhu);
+      setSekunderSaturasi(saturasi);
+      setSekunderNyeri(nyeri);
+      setSekunderPetugasNik(nik);
+      setSekunderPetugasNama(nama);
+      setSekunderTglTriase(tri.date);
+      setSekunderJamTriase(tri.time);
+      setCatatanSekunder(catatan);
+
+      if (editData.jalur === 'primer') {
+        setKeluhanUtama(d.keluhan_utama || '');
+        setKebutuhanKhusus(d.kebutuhan_khusus || '-');
+        setPlanPrimer(d.plan || PLAN_PRIMER_OPTIONS[0]);
+        const s1 = extractKodeSkala(d.skala1);
+        const s2 = extractKodeSkala(d.skala2);
+        setCheckedSkala1(s1);
+        setCheckedSkala2(s2);
+        setSubSkalaPrimer(s1.size > 0 ? 1 : s2.size > 0 ? 2 : 1);
+        setAnamnesaSingkat('');
+        setPlanSekunder(PLAN_SEKUNDER_OPTIONS[0]);
+        setCheckedSkala3(new Set());
+        setCheckedSkala4(new Set());
+        setCheckedSkala5(new Set());
+        setSubSkalaSekunder(3);
+      } else {
+        setAnamnesaSingkat(d.anamnesa_singkat || '');
+        setPlanSekunder(d.plan || PLAN_SEKUNDER_OPTIONS[0]);
+        const s3 = extractKodeSkala(d.skala3);
+        const s4 = extractKodeSkala(d.skala4);
+        const s5 = extractKodeSkala(d.skala5);
+        setCheckedSkala3(s3);
+        setCheckedSkala4(s4);
+        setCheckedSkala5(s5);
+        setSubSkalaSekunder(s3.size > 0 ? 3 : s4.size > 0 ? 4 : s5.size > 0 ? 5 : 3);
+        setKeluhanUtama('');
+        setKebutuhanKhusus('-');
+        setPlanPrimer(PLAN_PRIMER_OPTIONS[0]);
+        setCheckedSkala1(new Set());
+        setCheckedSkala2(new Set());
+        setSubSkalaPrimer(1);
+      }
+      return;
+    }
+
+    // Mode input baru — reset ke default bersih
+    const nowDate = localDateStr();
+    const nowTime = localTimeStr();
+    setTglKunjungan(nowDate);
+    setJamKunjungan(nowTime);
+    setCaraMasuk('Jalan');
+    setAlatTransportasi('-');
+    setAlasanKedatangan('-');
+    setKeteranganKedatangan('');
+    setJalurTriase(null);
+
+    setKeluhanUtama('');
+    setKebutuhanKhusus('-');
+    setPrimerTensi('');
+    setPrimerNadi('');
+    setPrimerRespirasi('');
+    setPrimerSuhu('');
+    setPrimerSaturasi('');
+    setPrimerNyeri('');
+    setPlanPrimer(PLAN_PRIMER_OPTIONS[0]);
+    setPrimerTglTriase(nowDate);
+    setPrimerJamTriase(nowTime);
+    setCatatanPrimer('');
+    setSubSkalaPrimer(1);
+    setCheckedSkala1(new Set());
+    setCheckedSkala2(new Set());
+
+    setAnamnesaSingkat('');
+    setSekunderTensi('');
+    setSekunderNadi('');
+    setSekunderRespirasi('');
+    setSekunderSuhu('');
+    setSekunderSaturasi('');
+    setSekunderNyeri('');
+    setPlanSekunder(PLAN_SEKUNDER_OPTIONS[0]);
+    setSekunderTglTriase(nowDate);
+    setSekunderJamTriase(nowTime);
+    setCatatanSekunder('');
+    setSubSkalaSekunder(3);
+    setCheckedSkala3(new Set());
+    setCheckedSkala4(new Set());
+    setCheckedSkala5(new Set());
+
+    if (user?.username && user.role !== 'admin') {
       setPrimerPetugasNik(user.username);
       setPrimerPetugasNama(user.full_name || '');
       setSekunderPetugasNik(user.username);
       setSekunderPetugasNama(user.full_name || '');
+    } else {
+      setPrimerPetugasNik('');
+      setPrimerPetugasNama('');
+      setSekunderPetugasNik('');
+      setSekunderPetugasNama('');
     }
-  }, [isOpen, user]);
+  }, [isOpen, editData, user]);
 
   // Combobox pencarian Dokter/Petugas IGD (ganti ModalCariPegawai) — PERSIS
   // pola combobox Dokter di ModalInputAwalMedisIGD.tsx, TAPI dropdown-nya
@@ -420,11 +573,16 @@ export const ModalInputTriase: React.FC<ModalInputTriaseProps> = ({ isOpen, onCl
       .then((data: MacamKasus[]) => {
         const list = Array.isArray(data) ? data : [];
         setMacamKasusList(list);
-        setKodeKasus((prev) => prev || list[0]?.kode_kasus || '');
+        if (editData?.data) {
+          const matched = list.find((m) => m.kode_kasus === editData.data.kode_kasus || m.macam_kasus === editData.data.macam_kasus);
+          setKodeKasus(editData.data.kode_kasus || matched?.kode_kasus || list[0]?.kode_kasus || '');
+        } else {
+          setKodeKasus((prev) => prev || list[0]?.kode_kasus || '');
+        }
       })
       .catch(() => setMacamKasusList([]))
       .finally(() => setLoadingMacamKasus(false));
-  }, [isOpen]);
+  }, [isOpen, editData]);
 
   // Validasi urutan sama dgn BtnSimpanActionPerformed (RMTriaseIGD.java):
   // header dulu, baru field jalur (vitals/petugas/skala) yg aktif.
@@ -522,14 +680,16 @@ export const ModalInputTriase: React.FC<ModalInputTriaseProps> = ({ isOpen, onCl
 
     setSaving(true);
     try {
-      const res = await fetch('/api/triase-igd/simpan', {
-        method: 'POST',
+      const endpoint = isEdit ? '/api/triase-igd/update' : '/api/triase-igd/simpan';
+      const bodyPayload = isEdit ? { ...payload, old_jalur: editData?.jalur } : payload;
+      const res = await fetch(endpoint, {
+        method: isEdit ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(bodyPayload),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Gagal menyimpan triase');
-      Swal.fire({ icon: 'success', title: 'Berhasil', text: 'Triase berhasil disimpan', confirmButtonColor: '#1AB1E5' });
+      if (!res.ok) throw new Error(data.error || (isEdit ? 'Gagal memperbarui triase' : 'Gagal menyimpan triase'));
+      Swal.fire({ icon: 'success', title: 'Berhasil', text: isEdit ? 'Triase berhasil diperbarui' : 'Triase berhasil disimpan', showConfirmButton: false, timer: 2000 });
       muatUlangSaranSoap();
       onSuccess?.();
       onClose();
@@ -945,7 +1105,7 @@ export const ModalInputTriase: React.FC<ModalInputTriaseProps> = ({ isOpen, onCl
             onMouseOver={(e) => { if (!saving) e.currentTarget.style.background = '#0891B2'; }}
             onMouseOut={(e) => { if (!saving) e.currentTarget.style.background = '#1AB1E5'; }}
           >
-            {saving ? 'Menyimpan...' : 'Simpan Triase'}
+            {saving ? 'Menyimpan...' : isEdit ? 'Simpan Perubahan Triase' : 'Simpan Triase'}
           </button>
         </div>
       </div>

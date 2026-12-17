@@ -3614,10 +3614,12 @@ func main() {
 	r.GET("/api/ringkasan-masuk-keluar", getRingkasanMasukKeluar(db))
 	r.GET("/api/triase-igd-skala/:n", getMasterTriaseSkala(db))
 	r.POST("/api/triase-igd/simpan", saveTriaseIGD(db))
+	r.PUT("/api/triase-igd/update", updateTriaseIGD(db))
 
 	// Asuhan Medis IGD endpoint
 	r.GET("/api/asuhan-medis-igd/*no_rawat", getAsuhanMedisIGD(db))
 	r.POST("/api/asuhan-medis-igd/simpan", saveAsuhanMedisIGD(db))
+	r.PUT("/api/asuhan-medis-igd/update", updateAsuhanMedisIGD(db))
 
 	// Pemeriksaan Rawat Jalan endpoint
 	r.GET("/api/pemeriksaan-ralan/*no_rawat", getPemeriksaanRalan(db))
