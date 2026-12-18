@@ -9,6 +9,7 @@ const BASE_ROLES: { value: AppUserRole; label: string }[] = [
   { value: 'dokter', label: 'Dokter' },
   { value: 'farmasi', label: 'Farmasi' },
   { value: 'kasir', label: 'Kasir' },
+  { value: 'rekam_medis', label: 'Rekam Medis' },
   { value: 'admin', label: 'Admin' },
 ];
 

@@ -539,6 +539,9 @@ export const App: React.FC = () => {
         return menu === 'dashboard' || menu === 'menu-utama' || menu === 'farmasi' || menu === 'laporan';
       case 'kasir':
         return menu === 'dashboard' || menu === 'menu-utama' || menu === 'kasir' || menu === 'casemix' || menu === 'laporan';
+      case 'rekam_medis':
+      case 'rekam-medis':
+        return menu === 'dashboard' || menu === 'menu-utama' || menu === 'rekam-medis' || menu === 'berkas-digital' || menu === 'laporan';
       case 'admin':
       default:
         return true;
@@ -1131,7 +1134,7 @@ export const App: React.FC = () => {
                 <span style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.2, minWidth: 0 }}>
                   <span style={{ fontSize: 15, fontWeight: 700, maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{user.full_name}</span>
                   <span style={{ fontSize: 12.5, color: 'rgba(255,255,255,0.82)', maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {jabatan || user.role.charAt(0).toUpperCase() + user.role.slice(1)}
+                    {jabatan || user.role.replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
                   </span>
                 </span>
               )}
