@@ -3616,6 +3616,9 @@ func main() {
 	r.POST("/api/triase-igd/simpan", saveTriaseIGD(db))
 	r.PUT("/api/triase-igd/update", updateTriaseIGD(db))
 
+	// Rekam Medis — Laporan Data Triase IGD
+	r.GET("/api/rekam-medis/laporan-triase", getLaporanTriaseRekamMedis(db))
+
 	// Asuhan Medis IGD endpoint
 	r.GET("/api/asuhan-medis-igd/*no_rawat", getAsuhanMedisIGD(db))
 	r.POST("/api/asuhan-medis-igd/simpan", saveAsuhanMedisIGD(db))

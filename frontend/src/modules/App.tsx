@@ -29,6 +29,7 @@ import { KepegawaianView } from './Kepegawaian';
 import { TarifPelayananView } from './TarifPelayanan';
 import { ItSupportView } from './ItSupport';
 import { AdminView } from './Admin';
+import { RekamMedisView } from './RekamMedis';
 import { PresensiMobileView } from './PresensiMobile';
 import { useBreakpoint, useMediaQuery } from '../hooks/useBreakpoint';
 import { AppUser, LoginView, RegisterView, BATAS_TIDAK_AKTIF_MS, catatAktivitas } from './Auth';
@@ -640,12 +641,7 @@ export const App: React.FC = () => {
       case 'anjungan-antrian':
         return <AntrianDashboardView />;
       case 'rekam-medis':
-        return (
-          <section style={{ background: '#ffffff', borderRadius: 16, padding: 24, boxShadow: '0 10px 30px rgba(15,23,42,0.08)', border: '1px solid #e5e7eb' }}>
-            <h2 style={{ marginTop: 0 }}>Rekam Medis</h2>
-            <p style={{ color: '#6b7280' }}>Pengelolaan rekam medis & dokumentasi</p>
-          </section>
-        );
+        return <RekamMedisView onBack={() => setActiveMenu('menu-utama')} />;
       case 'berkas-digital':
         return (
           <section style={{ background: '#ffffff', borderRadius: 16, padding: 24, boxShadow: '0 10px 30px rgba(15,23,42,0.08)', border: '1px solid #e5e7eb' }}>
