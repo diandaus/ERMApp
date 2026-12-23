@@ -134,68 +134,185 @@ export const formatTgl = (tgl: string) => {
 const pillInput: React.CSSProperties = {
   flex: 1,
   minWidth: 0,
-  padding: '7px 14px',
-  borderRadius: 999,
+  height: 30,
+  padding: '4px 9px',
+  borderRadius: 0,
   border: '1px solid #d1d5db',
-  fontSize: 13,
+  fontSize: 12.5,
   outline: 'none',
   boxSizing: 'border-box',
   background: '#ffffff',
   color: '#111827',
 };
 
-const pillSelect: React.CSSProperties = {
-  ...pillInput,
-  appearance: 'none',
-  WebkitAppearance: 'none',
-  paddingRight: 32,
-  cursor: 'pointer',
-};
-
 const StepperIcon: React.FC = () => (
-  <div
+  <span
     style={{
-      position: 'absolute',
-      right: 4,
-      top: '50%',
-      transform: 'translateY(-50%)',
-      width: 22,
-      height: 22,
-      borderRadius: '50%',
-      background: '#2563eb',
-      display: 'flex',
+      width: 18,
+      height: 18,
+      borderRadius: 0,
+      background: '#04C99E',
+      display: 'inline-flex',
       alignItems: 'center',
       justifyContent: 'center',
-      pointerEvents: 'none',
       flexShrink: 0,
     }}
   >
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
       <polyline points="17 8.5 12 3.5 7 8.5"></polyline>
       <polyline points="7 15.5 12 20.5 17 15.5"></polyline>
     </svg>
-  </div>
+  </span>
 );
 
+// PillSelect (dipertahankan namanya agar seluruh pemanggilan form tetap utuh) —
+// kini berupa dropdown custom dengan StepperIcon (#04C99E) dan daftar opsi
+// dalam card putih melayang (position:fixed agar tidak terpotong overflow modal).
 const PillSelect: React.FC<{
   value: string;
   onChange: (v: string) => void;
   options: { value: string; label: string }[];
   style?: React.CSSProperties;
-}> = ({ value, onChange, options, style }) => (
-  <div style={{ position: 'relative', flex: 1, minWidth: 0, display: 'flex', ...style }}>
-    <select value={value} onChange={(e) => onChange(e.target.value)} style={pillSelect}>
-      {options.map((o) => (
-        <option key={o.value} value={o.value}>
-          {o.label}
-        </option>
-      ))}
-    </select>
-    <StepperIcon />
-  </div>
-);
+}> = ({ value, onChange, options, style }) => {
+  const [open, setOpen] = React.useState(false);
+  const [menuRect, setMenuRect] = React.useState<{ top: number; left: number; width: number; openUp: boolean } | null>(null);
+  const btnRef = React.useRef<HTMLButtonElement>(null);
+  const menuRef = React.useRef<HTMLDivElement>(null);
 
-const PaperclipButton: React.FC<{ title?: string; onClick?: () => void }> = ({ title, onClick }) => (
+  React.useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (btnRef.current?.contains(t) || menuRef.current?.contains(t)) return;
+      setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
+    const onScroll = (e: Event) => {
+      if (menuRef.current && e.target instanceof Node && menuRef.current.contains(e.target)) return;
+      setOpen(false);
+    };
+    document.addEventListener('mousedown', onDoc);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', onScroll, true);
+    return () => {
+      document.removeEventListener('mousedown', onDoc);
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', onScroll, true);
+    };
+  }, [open]);
+
+  const current = options.find((o) => o.value === value) || options[0];
+
+  const handleToggle = () => {
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    const r = btnRef.current?.getBoundingClientRect();
+    if (!r) return;
+    const spaceBelow = window.innerHeight - r.bottom;
+    const openUp = spaceBelow < 220 && r.top > spaceBelow;
+    setMenuRect({
+      top: openUp ? r.top - 2 : r.bottom + 2,
+      left: r.left,
+      width: Math.max(r.width, 170),
+      openUp,
+    });
+    setOpen(true);
+  };
+
+  return (
+    <div style={{ position: 'relative', flex: 1, minWidth: 0, display: 'flex', ...style }}>
+      <button
+        ref={btnRef}
+        type="button"
+        onClick={handleToggle}
+        style={{
+          ...pillInput,
+          padding: '0 5px 0 9px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 6,
+          cursor: 'pointer',
+          borderColor: open ? '#04C99E' : '#d1d5db',
+          boxShadow: open ? '0 0 0 2px rgba(4,201,158,0.16)' : 'none',
+        }}
+      >
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'left' }}>
+          {current?.label ?? '-'}
+        </span>
+        <StepperIcon />
+      </button>
+
+      {open && menuRect && (
+        <div
+          ref={menuRef}
+          style={{
+            position: 'fixed',
+            top: menuRect.top,
+            left: Math.min(menuRect.left, window.innerWidth - menuRect.width - 12),
+            width: menuRect.width,
+            transform: menuRect.openUp ? 'translateY(-100%)' : 'none',
+            background: '#ffffff',
+            border: '1px solid #d1d5db',
+            borderRadius: 0,
+            boxShadow: '0 10px 24px rgba(15,23,42,0.14)',
+            padding: 3,
+            maxHeight: 220,
+            overflowY: 'auto',
+            zIndex: 10040,
+            boxSizing: 'border-box',
+          }}
+        >
+          {options.map((o) => {
+            const active = o.value === value;
+            return (
+              <button
+                key={o.value}
+                type="button"
+                onClick={() => { onChange(o.value); setOpen(false); }}
+                style={{
+                  width: '100%',
+                  padding: '6px 9px',
+                  borderRadius: 0,
+                  border: 'none',
+                  background: active ? '#EBFAED' : 'transparent',
+                  color: active ? '#04B58E' : '#374151',
+                  fontWeight: active ? 600 : 400,
+                  fontSize: 12,
+                  textAlign: 'left',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                }}
+                onMouseEnter={(e) => { if (!active) e.currentTarget.style.background = '#F4FBF8'; }}
+                onMouseLeave={(e) => { if (!active) e.currentTarget.style.background = 'transparent'; }}
+              >
+                <span style={{ whiteSpace: 'normal', lineHeight: 1.35 }}>{o.label}</span>
+                {active && (
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#04B58E" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
+
+const PaperclipButton: React.FC<{ title?: string; onClick?: () => void; icon?: 'search' | 'history' | 'doc' }> = ({ title, onClick, icon = 'search' }) => (
   <button
     type="button"
     title={title || 'Cari'}
@@ -203,28 +320,64 @@ const PaperclipButton: React.FC<{ title?: string; onClick?: () => void }> = ({ t
     style={{
       width: 30,
       height: 30,
-      borderRadius: 8,
+      borderRadius: 0,
       border: '1px solid #d1d5db',
       background: '#f9fafb',
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
       cursor: onClick ? 'pointer' : 'default',
-      color: '#6b7280',
+      color: onClick ? '#374151' : '#9ca3af',
       flexShrink: 0,
       padding: 0,
     }}
+    onMouseEnter={(e) => {
+      if (onClick) {
+        e.currentTarget.style.background = '#EBFAED';
+        e.currentTarget.style.borderColor = '#04C99E';
+        e.currentTarget.style.color = '#04B58E';
+      }
+    }}
+    onMouseLeave={(e) => {
+      if (onClick) {
+        e.currentTarget.style.background = '#f9fafb';
+        e.currentTarget.style.borderColor = '#d1d5db';
+        e.currentTarget.style.color = '#374151';
+      }
+    }}
   >
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path>
-    </svg>
+    {icon === 'history' ? (
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+        <path d="M3 3v5h5" />
+        <path d="M12 7v5l4 2" />
+      </svg>
+    ) : icon === 'doc' ? (
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+        <polyline points="14 2 14 8 20 8" />
+        <line x1="16" y1="13" x2="8" y2="13" />
+        <line x1="16" y1="17" x2="8" y2="17" />
+      </svg>
+    ) : (
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="11" cy="11" r="8" />
+        <line x1="21" y1="21" x2="16.65" y2="16.65" />
+      </svg>
+    )}
   </button>
 );
 
-const Row: React.FC<{ label: string; labelWidth?: number; children: React.ReactNode }> = ({ label, labelWidth = 116, children }) => (
-  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-    <div style={{ width: labelWidth, flexShrink: 0, textAlign: 'right', fontSize: 12.5, color: '#111827' }}>{label} :</div>
-    <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 8 }}>{children}</div>
+const SectionHeading: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <div style={{ fontSize: 11, fontWeight: 700, color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.5px', paddingBottom: 5, borderBottom: '1px solid #e5e7eb', marginBottom: 2 }}>
+    {children}
+  </div>
+);
+
+const Row: React.FC<{ label: string; labelWidth?: number; children: React.ReactNode }> = ({ label, labelWidth = 114, children }) => (
+  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+    <div style={{ width: labelWidth, flexShrink: 0, textAlign: 'right', fontSize: 12, color: '#374151' }}>{label} :</div>
+    <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 6 }}>{children}</div>
   </div>
 );
 
@@ -1102,157 +1255,207 @@ export const ModalPengajuanSEP: React.FC<ModalPengajuanSEPProps> = ({ editingIte
     }
   };
 
+  React.useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || Swal.isVisible()) return;
+      if (poliModal) { setPoliModal(null); return; }
+      if (diagnosaModal) { setDiagnosaModal(null); return; }
+      if (faskesModal) { setFaskesModal(null); return; }
+      if (dpjpLayananModal) { setDpjpLayananModal(null); return; }
+      if (spriModal) { setSpriModal(null); return; }
+      if (suratKontrolModal) { setSuratKontrolModal(null); return; }
+      if (riwayatRujukanModal) { setRiwayatRujukanModal(null); return; }
+      if (showHistoriPelayanan) { setShowHistoriPelayanan(false); return; }
+      if (showSepMenu) { setShowSepMenu(false); return; }
+      if (suplesiPicker) { setSuplesiPicker(null); return; }
+      if (kllIndukPicker) { setKllIndukPicker(null); return; }
+      onClose();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [
+    poliModal, diagnosaModal, faskesModal, dpjpLayananModal, spriModal,
+    suratKontrolModal, riwayatRujukanModal, showHistoriPelayanan, showSepMenu,
+    suplesiPicker, kllIndukPicker, onClose,
+  ]);
+
+  const statusUpper = (statusPeserta || '').toUpperCase();
+  const statusInputStyle: React.CSSProperties = checkingPeserta
+    ? { background: '#f3f4f6', color: '#6b7280' }
+    : statusUpper.includes('TIDAK')
+      ? { background: '#fef2f2', color: '#b91c1c', borderColor: '#fecaca', fontWeight: 500 }
+      : statusUpper.includes('AKTIF')
+        ? { background: '#EBFAED', color: '#047857', borderColor: '#a7f3d0', fontWeight: 500 }
+        : { background: '#f3f4f6', color: '#374151' };
+
   return (
     <>
     <div
-      style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 20 }}
+      style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(15,23,42,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 16 }}
       onClick={onClose}
     >
       <div
-        style={{ background: '#F3F4F6', borderRadius: 20, padding: '35px 8px 8px 8px', position: 'relative', maxWidth: 1100, width: '95%', maxHeight: '90vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
+        style={{ background: '#ffffff', borderRadius: 0, border: '1px solid #e5e7eb', boxShadow: '0 20px 50px rgba(15,23,42,0.22)', position: 'relative', maxWidth: 1140, width: '96%', maxHeight: '92vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div style={{ position: 'absolute', top: 0, left: 0, right: 0, padding: '8px 16px 8px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <span style={{ color: '#000000', fontSize: 13, fontWeight: 400 }}>{editingNoSep ? `Update SEP — ${editingNoSep}` : 'Input SEP'}</span>
+        {/* Header flat putih */}
+        <div style={{ padding: '12px 18px', borderBottom: '1px solid #e5e7eb', background: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
+          <span style={{ color: '#111827', fontSize: 15, fontWeight: 700 }}>
+            {editingNoSep ? `Update SEP — ${editingNoSep}` : 'Input SEP'}
+          </span>
           <button
             type="button"
             onClick={onClose}
-            style={{ background: 'transparent', border: 'none', fontSize: 20, cursor: 'pointer', color: '#6b7280', padding: 0, lineHeight: 1 }}
+            aria-label="Tutup"
+            style={{ background: 'transparent', border: 'none', fontSize: 20, cursor: 'pointer', color: '#6b7280', width: 28, height: 28, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: 0, lineHeight: 1 }}
+            onMouseEnter={(e) => { e.currentTarget.style.color = '#111827'; e.currentTarget.style.background = '#f3f4f6'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.color = '#6b7280'; e.currentTarget.style.background = 'transparent'; }}
           >
             &times;
           </button>
         </div>
 
-        <form onSubmit={editingNoSep ? handleUpdate : handleSave} style={{ background: '#ffffff', borderRadius: 16, border: '1px solid #d1d5db', padding: 20, overflowY: 'auto', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <Row label="No. Rawat">
-            <input
-              required
-              style={{ ...pillInput, flex: '0 0 180px' }}
-              value={form.no_rawat}
-              onChange={(e) => setForm((p) => ({ ...p, no_rawat: e.target.value }))}
-              placeholder="2026/07/16/000001"
-            />
-            <input style={{ ...pillInput, flex: '0 0 130px' }} value={form.nomr} onChange={(e) => setForm((p) => ({ ...p, nomr: e.target.value }))} placeholder="No. RM" />
-            <input style={pillInput} value={form.nama_pasien} onChange={(e) => setForm((p) => ({ ...p, nama_pasien: e.target.value }))} placeholder="Nama Pasien" />
-          </Row>
+        {/* Body form scrollable */}
+        <form
+          id="form-pengajuan-sep"
+          onSubmit={editingNoSep ? handleUpdate : handleSave}
+          style={{ background: '#ffffff', padding: '16px 18px', overflowY: 'auto', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 16 }}
+        >
+          {/* Panel Identitas Pasien & Kepesertaan */}
+          <div style={{ background: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: 0, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <Row label="No. Rawat">
+              <input
+                required
+                style={{ ...pillInput, flex: '0 0 175px' }}
+                value={form.no_rawat}
+                onChange={(e) => setForm((p) => ({ ...p, no_rawat: e.target.value }))}
+                placeholder="2026/07/16/000001"
+              />
+              <input style={{ ...pillInput, flex: '0 0 120px' }} value={form.nomr} onChange={(e) => setForm((p) => ({ ...p, nomr: e.target.value }))} placeholder="No. RM" />
+              <input style={pillInput} value={form.nama_pasien} onChange={(e) => setForm((p) => ({ ...p, nama_pasien: e.target.value }))} placeholder="Nama Pasien" />
+            </Row>
 
-          <Row label="Tgl. Lahir">
-            <input
-              disabled
-              type="date"
-              style={{ ...pillInput, flex: '0 0 170px', background: '#f3f4f6', color: '#6b7280' }}
-              value={form.tanggal_lahir}
-              onChange={(e) => setForm((p) => ({ ...p, tanggal_lahir: e.target.value }))}
-            />
-            <div style={{ width: 60, flexShrink: 0, textAlign: 'right', fontSize: 12.5, color: '#111827' }}>Peserta :</div>
-            <input style={pillInput} value={form.peserta} onChange={(e) => setForm((p) => ({ ...p, peserta: e.target.value }))} placeholder="Jenis kepesertaan" />
-            <div style={{ width: 42, flexShrink: 0, textAlign: 'right', fontSize: 12.5, color: '#111827' }}>J.K. :</div>
-            <input style={{ ...pillInput, flex: '0 0 60px' }} value={form.jkel} onChange={(e) => setForm((p) => ({ ...p, jkel: e.target.value }))} placeholder="JK" maxLength={1} />
-            <div style={{ width: 94, flexShrink: 0, textAlign: 'right', fontSize: 12.5, color: '#111827' }}>Asal Rujukan :</div>
-            <PillSelect
-              value={form.asal_rujukan}
-              onChange={(v) => setForm((p) => ({ ...p, asal_rujukan: v }))}
-              options={[{ value: '1', label: '1. Faskes 1' }, { value: '2', label: '2. Faskes 2 (RS)' }]}
-              style={{ flex: '0 0 170px' }}
-            />
-          </Row>
+            <Row label="Tgl. Lahir">
+              <input
+                disabled
+                type="date"
+                style={{ ...pillInput, flex: '0 0 150px', background: '#f3f4f6', color: '#6b7280' }}
+                value={form.tanggal_lahir}
+                onChange={(e) => setForm((p) => ({ ...p, tanggal_lahir: e.target.value }))}
+              />
+              <div style={{ width: 56, flexShrink: 0, textAlign: 'right', fontSize: 12, color: '#374151' }}>Peserta :</div>
+              <input style={pillInput} value={form.peserta} onChange={(e) => setForm((p) => ({ ...p, peserta: e.target.value }))} placeholder="Jenis kepesertaan" />
+              <div style={{ width: 34, flexShrink: 0, textAlign: 'right', fontSize: 12, color: '#374151' }}>J.K. :</div>
+              <input style={{ ...pillInput, flex: '0 0 46px', textAlign: 'center' }} value={form.jkel} onChange={(e) => setForm((p) => ({ ...p, jkel: e.target.value }))} placeholder="JK" maxLength={1} />
+              <div style={{ width: 86, flexShrink: 0, textAlign: 'right', fontSize: 12, color: '#374151' }}>Asal Rujukan :</div>
+              <PillSelect
+                value={form.asal_rujukan}
+                onChange={(v) => setForm((p) => ({ ...p, asal_rujukan: v }))}
+                options={[{ value: '1', label: '1. Faskes 1' }, { value: '2', label: '2. Faskes 2 (RS)' }]}
+                style={{ flex: '0 0 165px' }}
+              />
+            </Row>
 
-          <Row label="No. Kartu">
-            <input
-              required
-              style={{ ...pillInput, flex: '0 0 220px' }}
-              value={form.no_kartu}
-              onChange={(e) => setForm((p) => ({ ...p, no_kartu: e.target.value }))}
-              onBlur={handleCekPeserta}
-            />
-            <button
-              ref={sepMenuBtnRef}
-              type="button"
-              title="Menu SEP Backdate/Finger"
-              onClick={(e) => {
-                if (showSepMenu) {
-                  setShowSepMenu(false);
-                } else {
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  setSepMenuPos({ top: rect.bottom + 4, left: rect.left });
-                  setShowSepMenu(true);
-                }
-              }}
-              style={{
-                width: 30, height: 30, borderRadius: 8, border: '1px solid #2563eb',
-                background: '#ffffff', color: '#2563eb', display: 'flex', alignItems: 'center',
-                justifyContent: 'center', cursor: 'pointer', flexShrink: 0, padding: 0, fontSize: 16, fontWeight: 700, lineHeight: 1,
-              }}
-            >
-              +
-            </button>
-            {showSepMenu && sepMenuPos && (
-              <div
-                ref={sepMenuRef}
-                style={{
-                  position: 'fixed', top: sepMenuPos.top, left: sepMenuPos.left,
-                  background: '#ffffff', border: '1px solid #d1d5db', borderRadius: 8,
-                  boxShadow: '0 4px 16px rgba(0,0,0,0.15)', zIndex: 10005, minWidth: 210, padding: 4,
+            <Row label="No. Kartu">
+              <input
+                required
+                style={{ ...pillInput, flex: '0 0 190px' }}
+                value={form.no_kartu}
+                onChange={(e) => setForm((p) => ({ ...p, no_kartu: e.target.value }))}
+                onBlur={handleCekPeserta}
+              />
+              <button
+                ref={sepMenuBtnRef}
+                type="button"
+                title="Menu SEP Backdate/Finger"
+                onClick={(e) => {
+                  if (showSepMenu) {
+                    setShowSepMenu(false);
+                  } else {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    setSepMenuPos({ top: rect.bottom + 2, left: rect.left });
+                    setShowSepMenu(true);
+                  }
                 }}
+                style={{
+                  width: 30, height: 30, borderRadius: 0, border: '1px solid #04C99E',
+                  background: '#ffffff', color: '#04B58E', display: 'flex', alignItems: 'center',
+                  justifyContent: 'center', cursor: 'pointer', flexShrink: 0, padding: 0, fontSize: 16, fontWeight: 700, lineHeight: 1,
+                }}
+                onMouseEnter={(e) => { e.currentTarget.style.background = '#EBFAED'; }}
+                onMouseLeave={(e) => { e.currentTarget.style.background = '#ffffff'; }}
               >
-                {SEP_MENU_ITEMS.map((label) => (
-                  <button
-                    key={label}
-                    type="button"
-                    onClick={() => handleSepMenuItem(label)}
-                    style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: '8px 10px', border: 'none', background: 'transparent', color: '#374151', fontSize: 12.5, textAlign: 'left', cursor: 'pointer', borderRadius: 6 }}
-                    onMouseEnter={(e) => (e.currentTarget.style.background = '#f3f4f6')}
-                    onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-                  >
-                    <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#22c55e', flexShrink: 0 }} />
-                    <span>{label}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-            <div style={{ width: 50, flexShrink: 0, textAlign: 'right', fontSize: 12.5, color: '#111827' }}>Status :</div>
-            <input readOnly style={{ ...pillInput, flex: '0 0 150px', background: '#f9fafb', color: '#374151' }} value={checkingPeserta ? 'Mengecek...' : statusPeserta} />
-            <div style={{ width: 94, flexShrink: 0, textAlign: 'right', fontSize: 12.5, color: '#111827' }}>No. Rujukan :</div>
-            <input style={pillInput} value={form.no_rujukan} onChange={(e) => setForm((p) => ({ ...p, no_rujukan: e.target.value }))} />
-            <PaperclipButton title="Histori Pelayanan BPJS (berdasarkan No. Kartu)" onClick={handleLihatHistoriPelayanan} />
-            <PaperclipButton title="Riwayat Rujukan VClaim (berdasarkan No. Kartu)" onClick={handleLihatRiwayatRujukan} />
-          </Row>
+                +
+              </button>
+              {showSepMenu && sepMenuPos && (
+                <div
+                  ref={sepMenuRef}
+                  style={{
+                    position: 'fixed', top: sepMenuPos.top, left: sepMenuPos.left,
+                    background: '#ffffff', border: '1px solid #d1d5db', borderRadius: 0,
+                    boxShadow: '0 10px 24px rgba(15,23,42,0.14)', zIndex: 10005, minWidth: 210, padding: 3,
+                  }}
+                >
+                  {SEP_MENU_ITEMS.map((label) => (
+                    <button
+                      key={label}
+                      type="button"
+                      onClick={() => handleSepMenuItem(label)}
+                      style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: '7px 10px', border: 'none', background: 'transparent', color: '#374151', fontSize: 12, textAlign: 'left', cursor: 'pointer', borderRadius: 0 }}
+                      onMouseEnter={(e) => (e.currentTarget.style.background = '#F4FBF8')}
+                      onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                    >
+                      <span style={{ width: 6, height: 6, borderRadius: 0, background: '#04C99E', flexShrink: 0 }} />
+                      <span>{label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div style={{ width: 48, flexShrink: 0, textAlign: 'right', fontSize: 12, color: '#374151' }}>Status :</div>
+              <input readOnly style={{ ...pillInput, flex: '0 0 140px', ...statusInputStyle }} value={checkingPeserta ? 'Mengecek...' : statusPeserta} />
+              <div style={{ width: 86, flexShrink: 0, textAlign: 'right', fontSize: 12, color: '#374151' }}>No. Rujukan :</div>
+              <input style={pillInput} value={form.no_rujukan} onChange={(e) => setForm((p) => ({ ...p, no_rujukan: e.target.value }))} />
+              <PaperclipButton icon="history" title="Histori Pelayanan BPJS (berdasarkan No. Kartu)" onClick={handleLihatHistoriPelayanan} />
+              <PaperclipButton icon="history" title="Riwayat Rujukan VClaim (berdasarkan No. Kartu)" onClick={handleLihatRiwayatRujukan} />
+            </Row>
+          </div>
 
-          <div style={{ display: 'flex', gap: 28, flexWrap: 'wrap' }}>
-            {/* Kolom kiri — identitas pasien & routing kunjungan */}
-            <div style={{ flex: 1, minWidth: 380, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(460px, 1fr))', gap: 22, alignItems: 'start' }}>
+            {/* Kolom kiri — rujukan & pelayanan */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 9, minWidth: 0 }}>
+              <SectionHeading>Rujukan &amp; Pelayanan</SectionHeading>
               <Row label="Tgl. Rujuk">
                 <input type="date" style={pillInput} value={form.tglrujukan} onChange={(e) => setForm((p) => ({ ...p, tglrujukan: e.target.value }))} />
-                <div style={{ width: 60, flexShrink: 0, textAlign: 'right', fontSize: 12.5, color: '#111827' }}>Tgl. SEP :</div>
+                <div style={{ width: 58, flexShrink: 0, textAlign: 'right', fontSize: 12, color: '#374151' }}>Tgl. SEP :</div>
                 <input required type="date" style={pillInput} value={form.tglsep} onChange={(e) => setForm((p) => ({ ...p, tglsep: e.target.value }))} />
               </Row>
               <Row label="No. SKDP/SPRI">
                 <input style={pillInput} value={form.noskdp} onChange={(e) => setForm((p) => ({ ...p, noskdp: e.target.value }))} placeholder="Wajib jika Rawat Inap" />
-                <PaperclipButton title="Pilih dari Surat Kontrol" onClick={handleLihatSuratKontrol} />
-                <PaperclipButton title="Pilih dari SPRI Rawat Inap" onClick={handleLihatSpri} />
+                <PaperclipButton icon="doc" title="Pilih dari Surat Kontrol" onClick={handleLihatSuratKontrol} />
+                <PaperclipButton icon="doc" title="Pilih dari SPRI Rawat Inap" onClick={handleLihatSpri} />
               </Row>
               <Row label="PPK Rujukan">
-                <input style={{ ...pillInput, flex: '0 0 90px' }} value={form.kdppkrujukan} onChange={(e) => setForm((p) => ({ ...p, kdppkrujukan: e.target.value }))} />
+                <input style={{ ...pillInput, flex: '0 0 88px' }} value={form.kdppkrujukan} onChange={(e) => setForm((p) => ({ ...p, kdppkrujukan: e.target.value }))} />
                 <input style={pillInput} value={form.nmppkrujukan} onChange={(e) => setForm((p) => ({ ...p, nmppkrujukan: e.target.value }))} />
                 <PaperclipButton title="Cari PPK rujukan" onClick={handleCariPpkRujukan} />
               </Row>
               <Row label="Diagnosa Awal">
-                <input style={{ ...pillInput, flex: '0 0 90px' }} value={form.diagawal} onChange={(e) => setForm((p) => ({ ...p, diagawal: e.target.value }))} placeholder="ICD-10" />
+                <input style={{ ...pillInput, flex: '0 0 88px' }} value={form.diagawal} onChange={(e) => setForm((p) => ({ ...p, diagawal: e.target.value }))} placeholder="ICD-10" />
                 <input style={pillInput} value={form.nmdiagnosaawal} onChange={(e) => setForm((p) => ({ ...p, nmdiagnosaawal: e.target.value }))} />
                 <PaperclipButton title="Cari diagnosa" onClick={handleCariDiagnosa} />
               </Row>
               <Row label="Poli Tujuan">
-                <input style={{ ...pillInput, flex: '0 0 90px' }} value={form.kdpolitujuan} onChange={(e) => setForm((p) => ({ ...p, kdpolitujuan: e.target.value }))} />
+                <input style={{ ...pillInput, flex: '0 0 88px' }} value={form.kdpolitujuan} onChange={(e) => setForm((p) => ({ ...p, kdpolitujuan: e.target.value }))} />
                 <input style={pillInput} value={form.nmpolitujuan} onChange={(e) => setForm((p) => ({ ...p, nmpolitujuan: e.target.value }))} />
                 <PaperclipButton title="Cari poli (Referensi Poli BPJS)" onClick={handleLihatPoli} />
               </Row>
               <Row label="Dokter DPJP">
-                <input required style={{ ...pillInput, flex: '0 0 90px' }} value={form.kddpjp} onChange={(e) => setForm((p) => ({ ...p, kddpjp: e.target.value }))} />
+                <input required style={{ ...pillInput, flex: '0 0 88px' }} value={form.kddpjp} onChange={(e) => setForm((p) => ({ ...p, kddpjp: e.target.value }))} />
                 <input style={pillInput} value={form.nmdpdjp} onChange={(e) => setForm((p) => ({ ...p, nmdpdjp: e.target.value }))} />
                 <PaperclipButton title="Cari dokter (Referensi Dokter DPJP BPJS)" onClick={handleCariDokterDpjp} />
               </Row>
               <Row label="PPK Pelayanan">
-                <input style={{ ...pillInput, flex: '0 0 90px' }} value={form.kdppkpelayanan} onChange={(e) => setForm((p) => ({ ...p, kdppkpelayanan: e.target.value }))} />
+                <input style={{ ...pillInput, flex: '0 0 88px' }} value={form.kdppkpelayanan} onChange={(e) => setForm((p) => ({ ...p, kdppkpelayanan: e.target.value }))} />
                 <input style={pillInput} value={form.nmppkpelayanan} onChange={(e) => setForm((p) => ({ ...p, nmppkpelayanan: e.target.value }))} />
               </Row>
               <Row label="Jns. Pelayanan">
@@ -1261,7 +1464,7 @@ export const ModalPengajuanSEP: React.FC<ModalPengajuanSEPProps> = ({ editingIte
                   onChange={(v) => setForm((p) => ({ ...p, jnspelayanan: v }))}
                   options={[{ value: '1', label: '1. Ranap' }, { value: '2', label: '2. Ralan' }]}
                 />
-                <div style={{ width: 40, flexShrink: 0, textAlign: 'right', fontSize: 12.5, color: '#111827' }}>Kelas :</div>
+                <div style={{ width: 42, flexShrink: 0, textAlign: 'right', fontSize: 12, color: '#374151' }}>Kelas :</div>
                 <PillSelect
                   value={form.klsrawat}
                   onChange={(v) => setForm((p) => ({ ...p, klsrawat: v }))}
@@ -1295,19 +1498,20 @@ export const ModalPengajuanSEP: React.FC<ModalPengajuanSEPProps> = ({ editingIte
               </Row>
               <Row label="Eksekutif">
                 <PillSelect value={form.eksekutif} onChange={(v) => setForm((p) => ({ ...p, eksekutif: v }))} options={YA_TIDAK_OPTIONS} />
-                <div style={{ width: 40, flexShrink: 0, textAlign: 'right', fontSize: 12.5, color: '#111827' }}>COB :</div>
+                <div style={{ width: 42, flexShrink: 0, textAlign: 'right', fontSize: 12, color: '#374151' }}>COB :</div>
                 <PillSelect value={form.cob} onChange={(v) => setForm((p) => ({ ...p, cob: v }))} options={YA_TIDAK_OPTIONS} />
               </Row>
               <Row label="Catatan">
-                <textarea rows={1} style={{ ...pillInput, resize: 'none' }} value={form.catatan} onChange={(e) => setForm((p) => ({ ...p, catatan: e.target.value }))} />
+                <textarea rows={2} style={{ ...pillInput, height: 'auto', minHeight: 50, padding: '6px 9px', resize: 'vertical' }} value={form.catatan} onChange={(e) => setForm((p) => ({ ...p, catatan: e.target.value }))} />
               </Row>
             </div>
 
             {/* Kolom kanan — klasifikasi SEP, KLL/Jasa Raharja, DPJP layanan */}
-            <div style={{ flex: 1, minWidth: 380, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 9, minWidth: 0 }}>
+              <SectionHeading>Klasifikasi Pelayanan (VClaim 2.0)</SectionHeading>
               <Row label="Katarak">
-                <PillSelect value={form.katarak} onChange={(v) => setForm((p) => ({ ...p, katarak: v }))} options={YA_TIDAK_OPTIONS} style={{ flex: '0 0 170px' }} />
-                <div style={{ width: 60, flexShrink: 0, textAlign: 'right', fontSize: 12.5, color: '#111827' }}>No. Telp :</div>
+                <PillSelect value={form.katarak} onChange={(v) => setForm((p) => ({ ...p, katarak: v }))} options={YA_TIDAK_OPTIONS} style={{ flex: '0 0 140px' }} />
+                <div style={{ width: 58, flexShrink: 0, textAlign: 'right', fontSize: 12, color: '#374151' }}>No. Telp :</div>
                 <input required style={pillInput} value={form.notelep} onChange={(e) => setForm((p) => ({ ...p, notelep: e.target.value }))} />
               </Row>
               <Row label="Tujuan Kunjungan">
@@ -1372,13 +1576,13 @@ export const ModalPengajuanSEP: React.FC<ModalPengajuanSEPProps> = ({ editingIte
                 />
               </Row>
               <Row label="DPJP Layanan">
-                <input style={{ ...pillInput, flex: '0 0 90px' }} value={form.kddpjplayanan} onChange={(e) => setForm((p) => ({ ...p, kddpjplayanan: e.target.value }))} />
+                <input style={{ ...pillInput, flex: '0 0 88px' }} value={form.kddpjplayanan} onChange={(e) => setForm((p) => ({ ...p, kddpjplayanan: e.target.value }))} />
                 <input style={pillInput} value={form.nmdpjplayanan} onChange={(e) => setForm((p) => ({ ...p, nmdpjplayanan: e.target.value }))} />
                 <PaperclipButton title="Cari dokter layanan (Referensi Dokter DPJP BPJS)" onClick={handleLihatDpjpLayanan} />
               </Row>
 
-              <div style={{ borderTop: '1px dashed #d1d5db', marginTop: 4, paddingTop: 10, fontSize: 12, fontWeight: 700, color: '#374151' }}>
-                Kecelakaan Lalu Lintas (KLL) / Jasa Raharja
+              <div style={{ marginTop: 6 }}>
+                <SectionHeading>Kecelakaan Lalu Lintas (KLL) / Jasa Raharja</SectionHeading>
               </div>
               <Row label="Laka Lantas">
                 <PillSelect
@@ -1392,15 +1596,15 @@ export const ModalPengajuanSEP: React.FC<ModalPengajuanSEPProps> = ({ editingIte
                     { value: '3', label: '3. Lakalantas Susulan' },
                   ]}
                 />
-                <div style={{ width: 30, flexShrink: 0, textAlign: 'right', fontSize: 12.5, color: '#111827' }}>Tgl :</div>
+                <div style={{ width: 32, flexShrink: 0, textAlign: 'right', fontSize: 12, color: '#374151' }}>Tgl :</div>
                 <input type="date" style={pillInput} value={form.tglkkl} onChange={(e) => setForm((p) => ({ ...p, tglkkl: e.target.value }))} />
                 <PaperclipButton title="Cari SEP induk kecelakaan (berdasarkan No. Kartu)" onClick={handleCariKllInduk} />
               </Row>
 
               {kllIndukPicker && (
-                <div style={{ border: '1px solid #bfdbfe', background: '#eff6ff', borderRadius: 12, padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ border: '1px solid #d1d5db', background: '#f9fafb', borderRadius: 0, padding: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: 12, fontWeight: 600, color: '#1e40af' }}>Pilih SEP Induk Kecelakaan</span>
+                    <span style={{ fontSize: 12, fontWeight: 600, color: '#111827' }}>Pilih SEP Induk Kecelakaan</span>
                     <button type="button" onClick={() => setKllIndukPicker(null)} style={{ background: 'transparent', border: 'none', fontSize: 16, cursor: 'pointer', color: '#6b7280', padding: 0, lineHeight: 1 }}>
                       &times;
                     </button>
@@ -1415,7 +1619,9 @@ export const ModalPengajuanSEP: React.FC<ModalPengajuanSEPProps> = ({ editingIte
                       key={idx}
                       type="button"
                       onClick={() => handlePilihKllInduk(item)}
-                      style={{ textAlign: 'left', padding: '8px 12px', borderRadius: 8, border: '1px solid #bfdbfe', background: '#ffffff', cursor: 'pointer', fontSize: 12, color: '#111827' }}
+                      style={{ textAlign: 'left', padding: '7px 10px', borderRadius: 0, border: '1px solid #e5e7eb', background: '#ffffff', cursor: 'pointer', fontSize: 12, color: '#111827' }}
+                      onMouseEnter={(e) => { e.currentTarget.style.background = '#F4FBF8'; e.currentTarget.style.borderColor = '#04C99E'; }}
+                      onMouseLeave={(e) => { e.currentTarget.style.background = '#ffffff'; e.currentTarget.style.borderColor = '#e5e7eb'; }}
                     >
                       <strong>{item.noSEP}</strong> — Tgl Kejadian: {item.tglKejadian || '-'} — {item.ketKejadian || '-'}
                     </button>
@@ -1423,24 +1629,24 @@ export const ModalPengajuanSEP: React.FC<ModalPengajuanSEPProps> = ({ editingIte
                 </div>
               )}
               <Row label="Propinsi KLL">
-                <input style={{ ...pillInput, flex: '0 0 90px' }} value={form.kdprop} onChange={(e) => setForm((p) => ({ ...p, kdprop: e.target.value }))} />
+                <input style={{ ...pillInput, flex: '0 0 88px' }} value={form.kdprop} onChange={(e) => setForm((p) => ({ ...p, kdprop: e.target.value }))} />
                 <input style={pillInput} value={form.nmprop} onChange={(e) => setForm((p) => ({ ...p, nmprop: e.target.value }))} />
                 <PaperclipButton title="Cari propinsi" />
               </Row>
               <Row label="Kabupaten KLL">
-                <input style={{ ...pillInput, flex: '0 0 90px' }} value={form.kdkab} onChange={(e) => setForm((p) => ({ ...p, kdkab: e.target.value }))} />
+                <input style={{ ...pillInput, flex: '0 0 88px' }} value={form.kdkab} onChange={(e) => setForm((p) => ({ ...p, kdkab: e.target.value }))} />
                 <input style={pillInput} value={form.nmkab} onChange={(e) => setForm((p) => ({ ...p, nmkab: e.target.value }))} />
                 <PaperclipButton title="Cari kabupaten" />
               </Row>
               <Row label="Kecamatan KLL">
-                <input style={{ ...pillInput, flex: '0 0 90px' }} value={form.kdkec} onChange={(e) => setForm((p) => ({ ...p, kdkec: e.target.value }))} />
+                <input style={{ ...pillInput, flex: '0 0 88px' }} value={form.kdkec} onChange={(e) => setForm((p) => ({ ...p, kdkec: e.target.value }))} />
                 <input style={pillInput} value={form.nmkec} onChange={(e) => setForm((p) => ({ ...p, nmkec: e.target.value }))} />
                 <PaperclipButton title="Cari kecamatan" />
               </Row>
               <Row label="Keterangan">
                 <textarea
-                  rows={1}
-                  style={{ ...pillInput, resize: 'none' }}
+                  rows={2}
+                  style={{ ...pillInput, height: 'auto', minHeight: 50, padding: '6px 9px', resize: 'vertical' }}
                   value={form.keterangankkl}
                   onChange={(e) => setForm((p) => ({ ...p, keterangankkl: e.target.value }))}
                 />
@@ -1450,16 +1656,16 @@ export const ModalPengajuanSEP: React.FC<ModalPengajuanSEPProps> = ({ editingIte
                   value={form.suplesi}
                   onChange={(v) => setForm((p) => ({ ...p, suplesi: v }))}
                   options={[{ value: '', label: '0. Bukan Suplesi' }, { value: '1', label: '1. SEP Suplesi' }]}
-                  style={{ flex: '0 0 170px' }}
+                  style={{ flex: '0 0 155px' }}
                 />
                 <input style={pillInput} value={form.no_sep_suplesi} onChange={(e) => setForm((p) => ({ ...p, no_sep_suplesi: e.target.value }))} placeholder="No. SEP Suplesi" />
                 <PaperclipButton title="Cari potensi SEP suplesi Jasa Raharja (berdasarkan No. Kartu)" onClick={handleCariSuplesi} />
               </Row>
 
               {suplesiPicker && (
-                <div style={{ border: '1px solid #bfdbfe', background: '#eff6ff', borderRadius: 12, padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ border: '1px solid #d1d5db', background: '#f9fafb', borderRadius: 0, padding: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: 12, fontWeight: 600, color: '#1e40af' }}>Pilih Potensi SEP Suplesi Jasa Raharja</span>
+                    <span style={{ fontSize: 12, fontWeight: 600, color: '#111827' }}>Pilih Potensi SEP Suplesi Jasa Raharja</span>
                     <button type="button" onClick={() => setSuplesiPicker(null)} style={{ background: 'transparent', border: 'none', fontSize: 16, cursor: 'pointer', color: '#6b7280', padding: 0, lineHeight: 1 }}>
                       &times;
                     </button>
@@ -1474,7 +1680,9 @@ export const ModalPengajuanSEP: React.FC<ModalPengajuanSEPProps> = ({ editingIte
                       key={idx}
                       type="button"
                       onClick={() => handlePilihSuplesi(item)}
-                      style={{ textAlign: 'left', padding: '8px 12px', borderRadius: 8, border: '1px solid #bfdbfe', background: '#ffffff', cursor: 'pointer', fontSize: 12, color: '#111827' }}
+                      style={{ textAlign: 'left', padding: '7px 10px', borderRadius: 0, border: '1px solid #e5e7eb', background: '#ffffff', cursor: 'pointer', fontSize: 12, color: '#111827' }}
+                      onMouseEnter={(e) => { e.currentTarget.style.background = '#F4FBF8'; e.currentTarget.style.borderColor = '#04C99E'; }}
+                      onMouseLeave={(e) => { e.currentTarget.style.background = '#ffffff'; e.currentTarget.style.borderColor = '#e5e7eb'; }}
                     >
                       <strong>{item.noSep}</strong> — Tgl Kejadian: {item.tglKejadian || '-'} — Tgl SEP: {item.tglSep || '-'} — No. Register: {item.noRegister || '-'}
                     </button>
@@ -1483,90 +1691,98 @@ export const ModalPengajuanSEP: React.FC<ModalPengajuanSEPProps> = ({ editingIte
               )}
             </div>
           </div>
-
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4, borderTop: '1px solid #e5e7eb', paddingTop: 12 }}>
-            <button
-              type="button"
-              onClick={onClose}
-              style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: '#dc2626', color: '#fff', cursor: 'pointer', fontSize: 12, fontWeight: 500 }}
-            >
-              Tutup
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: saving ? '#9ca3af' : '#2563eb', color: '#fff', cursor: saving ? 'not-allowed' : 'pointer', fontSize: 12, fontWeight: 500 }}
-            >
-              {saving ? 'Menyimpan...' : editingNoSep ? 'Update ke BPJS' : 'Simpan'}
-            </button>
-          </div>
         </form>
+
+        {/* Footer sticky */}
+        <div style={{ padding: '12px 18px', borderTop: '1px solid #e5e7eb', background: '#ffffff', display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+          <button
+            type="button"
+            onClick={onClose}
+            style={{ padding: '8px 16px', borderRadius: 0, border: '1px solid #d1d5db', background: '#ffffff', color: '#374151', cursor: 'pointer', fontSize: 12.5, fontWeight: 500 }}
+            onMouseEnter={(e) => { e.currentTarget.style.background = '#f9fafb'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = '#ffffff'; }}
+          >
+            Batal
+          </button>
+          <button
+            type="submit"
+            form="form-pengajuan-sep"
+            disabled={saving}
+            style={{ padding: '8px 18px', borderRadius: 0, border: `1px solid ${saving ? '#9ca3af' : '#04C99E'}`, background: saving ? '#9ca3af' : '#04C99E', color: '#ffffff', cursor: saving ? 'not-allowed' : 'pointer', fontSize: 12.5, fontWeight: 600 }}
+            onMouseEnter={(e) => { if (!saving) e.currentTarget.style.background = '#04B58E'; }}
+            onMouseLeave={(e) => { if (!saving) e.currentTarget.style.background = '#04C99E'; }}
+          >
+            {saving ? 'Menyimpan...' : editingNoSep ? 'Update ke BPJS' : 'Simpan'}
+          </button>
+        </div>
       </div>
     </div>
 
     {riwayatRujukanModal && (
       <div
-        style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100, padding: 20 }}
+        style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(15,23,42,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100, padding: 16 }}
         onClick={() => setRiwayatRujukanModal(null)}
       >
         <div
-          style={{ background: '#ffffff', borderRadius: 16, padding: 20, position: 'relative', maxWidth: 1000, width: '95%', maxHeight: '80vh', display: 'flex', flexDirection: 'column', gap: 12, overflow: 'hidden' }}
+          style={{ background: '#ffffff', borderRadius: 0, border: '1px solid #e5e7eb', boxShadow: '0 20px 50px rgba(15,23,42,0.22)', position: 'relative', maxWidth: 1000, width: '95%', maxHeight: '82vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
           onClick={(e) => e.stopPropagation()}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: 14, fontWeight: 600, color: '#111827' }}>
+          <div style={{ padding: '12px 16px', borderBottom: '1px solid #e5e7eb', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
+            <span style={{ fontSize: 14, fontWeight: 700, color: '#111827' }}>
               Riwayat Rujukan VClaim — {form.no_kartu}{form.nama_pasien ? ` (${form.nama_pasien})` : ''}
             </span>
             <button
               type="button"
               onClick={() => setRiwayatRujukanModal(null)}
-              style={{ background: 'transparent', border: 'none', fontSize: 20, cursor: 'pointer', color: '#6b7280', padding: 0, lineHeight: 1 }}
+              style={{ background: 'transparent', border: 'none', fontSize: 20, cursor: 'pointer', color: '#6b7280', width: 28, height: 28, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: 0, lineHeight: 1 }}
             >
               &times;
             </button>
           </div>
 
-          {riwayatRujukanModal.loading && <div style={{ fontSize: 12, color: '#6b7280' }}>Mencari riwayat rujukan...</div>}
-          {riwayatRujukanModal.error && <div style={{ fontSize: 12, color: '#991b1b' }}>{riwayatRujukanModal.error}</div>}
-          {!riwayatRujukanModal.loading && !riwayatRujukanModal.error && riwayatRujukanModal.items.length === 0 && (
-            <div style={{ fontSize: 12, color: '#6b7280' }}>Tidak ditemukan rujukan untuk No. Kartu ini.</div>
-          )}
+          <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 12, flex: 1, minHeight: 0, overflow: 'hidden' }}>
+            {riwayatRujukanModal.loading && <div style={{ fontSize: 12, color: '#6b7280' }}>Mencari riwayat rujukan...</div>}
+            {riwayatRujukanModal.error && <div style={{ fontSize: 12, color: '#991b1b' }}>{riwayatRujukanModal.error}</div>}
+            {!riwayatRujukanModal.loading && !riwayatRujukanModal.error && riwayatRujukanModal.items.length === 0 && (
+              <div style={{ fontSize: 12, color: '#6b7280' }}>Tidak ditemukan rujukan untuk No. Kartu ini.</div>
+            )}
 
-          {riwayatRujukanModal.items.length > 0 && (
-            <div style={{ overflow: 'auto', flex: 1, minHeight: 0, border: '1px solid #e5e7eb', borderRadius: 8 }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-                <thead style={{ position: 'sticky', top: 0, background: '#f3f4f6', zIndex: 1 }}>
-                  <tr>
-                    {['ICD 10', 'Nama Diagnosa', 'No.Rujukan', 'Kode Tujuan', 'Nama Tujuan', 'Tgl.Rujukan', 'Kode PPK', 'Nama PPK', 'Status'].map((h) => (
-                      <th key={h} style={{ padding: 8, textAlign: 'left', borderBottom: '2px solid #e5e7eb', whiteSpace: 'nowrap', fontWeight: 600 }}>{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {riwayatRujukanModal.items.map((item, idx) => (
-                    <tr
-                      key={idx}
-                      onClick={() => handlePilihRiwayatRujukan(item)}
-                      style={{ background: idx % 2 === 0 ? '#ffffff' : '#f9fafb', cursor: 'pointer' }}
-                      onMouseEnter={(e) => { e.currentTarget.style.background = '#dbeafe'; }}
-                      onMouseLeave={(e) => { e.currentTarget.style.background = idx % 2 === 0 ? '#ffffff' : '#f9fafb'; }}
-                    >
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.kode_diagnosa || '-'}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{item.nama_diagnosa || '-'}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.no_rujukan || '-'}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.kode_tujuan || '-'}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{item.nama_tujuan || '-'}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.tgl_rujukan || '-'}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.kode_ppk || '-'}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{item.nama_ppk || '-'}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.status}</td>
+            {riwayatRujukanModal.items.length > 0 && (
+              <div style={{ overflow: 'auto', flex: 1, minHeight: 0, border: '1px solid #e5e7eb', borderRadius: 0 }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                  <thead style={{ position: 'sticky', top: 0, background: '#f9fafb', zIndex: 1 }}>
+                    <tr>
+                      {['ICD 10', 'Nama Diagnosa', 'No.Rujukan', 'Kode Tujuan', 'Nama Tujuan', 'Tgl.Rujukan', 'Kode PPK', 'Nama PPK', 'Status'].map((h) => (
+                        <th key={h} style={{ padding: 8, textAlign: 'left', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap', fontWeight: 600, color: '#374151' }}>{h}</th>
+                      ))}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          <div style={{ fontSize: 10, color: '#9ca3af' }}>Klik satu baris untuk mengisi No.Rujukan, Tgl.Rujukan, PPK Rujukan & Diagnosa Awal di form.</div>
+                  </thead>
+                  <tbody>
+                    {riwayatRujukanModal.items.map((item, idx) => (
+                      <tr
+                        key={idx}
+                        onClick={() => handlePilihRiwayatRujukan(item)}
+                        style={{ background: idx % 2 === 0 ? '#ffffff' : '#f9fafb', cursor: 'pointer' }}
+                        onMouseEnter={(e) => { e.currentTarget.style.background = '#F4FBF8'; }}
+                        onMouseLeave={(e) => { e.currentTarget.style.background = idx % 2 === 0 ? '#ffffff' : '#f9fafb'; }}
+                      >
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.kode_diagnosa || '-'}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{item.nama_diagnosa || '-'}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.no_rujukan || '-'}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.kode_tujuan || '-'}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{item.nama_tujuan || '-'}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.tgl_rujukan || '-'}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.kode_ppk || '-'}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{item.nama_ppk || '-'}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.status}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <div style={{ fontSize: 11.5, color: '#6b7280' }}>Klik satu baris untuk mengisi No.Rujukan, Tgl.Rujukan, PPK Rujukan &amp; Diagnosa Awal di form.</div>
+          </div>
         </div>
       </div>
     )}
@@ -1581,263 +1797,269 @@ export const ModalPengajuanSEP: React.FC<ModalPengajuanSEPProps> = ({ editingIte
 
     {suratKontrolModal && (
       <div
-        style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100, padding: 20 }}
+        style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(15,23,42,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100, padding: 16 }}
         onClick={() => setSuratKontrolModal(null)}
       >
         <div
-          style={{ background: '#ffffff', borderRadius: 16, padding: 20, position: 'relative', maxWidth: 1200, width: '95%', maxHeight: '80vh', display: 'flex', flexDirection: 'column', gap: 12, overflow: 'hidden' }}
+          style={{ background: '#ffffff', borderRadius: 0, border: '1px solid #e5e7eb', boxShadow: '0 20px 50px rgba(15,23,42,0.22)', position: 'relative', maxWidth: 1200, width: '95%', maxHeight: '82vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
           onClick={(e) => e.stopPropagation()}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: 14, fontWeight: 600, color: '#111827' }}>Pilih dari Surat Kontrol</span>
+          <div style={{ padding: '12px 16px', borderBottom: '1px solid #e5e7eb', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
+            <span style={{ fontSize: 14, fontWeight: 700, color: '#111827' }}>Pilih dari Surat Kontrol</span>
             <button
               type="button"
               onClick={() => setSuratKontrolModal(null)}
-              style={{ background: 'transparent', border: 'none', fontSize: 20, cursor: 'pointer', color: '#6b7280', padding: 0, lineHeight: 1 }}
+              style={{ background: 'transparent', border: 'none', fontSize: 20, cursor: 'pointer', color: '#6b7280', width: 28, height: 28, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: 0, lineHeight: 1 }}
             >
               &times;
             </button>
           </div>
 
-          {suratKontrolModal.loading && <div style={{ fontSize: 12, color: '#6b7280' }}>Memuat daftar surat kontrol...</div>}
-          {suratKontrolModal.error && <div style={{ fontSize: 12, color: '#991b1b' }}>{suratKontrolModal.error}</div>}
-          {!suratKontrolModal.loading && !suratKontrolModal.error && suratKontrolModal.items.length === 0 && (
-            <div style={{ fontSize: 12, color: '#6b7280' }}>
-              Belum ada data Surat Kontrol{(form.no_kartu || form.no_rawat) ? ' untuk pasien ini' : ''}.
-            </div>
-          )}
+          <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 12, flex: 1, minHeight: 0, overflow: 'hidden' }}>
+            {suratKontrolModal.loading && <div style={{ fontSize: 12, color: '#6b7280' }}>Memuat daftar surat kontrol...</div>}
+            {suratKontrolModal.error && <div style={{ fontSize: 12, color: '#991b1b' }}>{suratKontrolModal.error}</div>}
+            {!suratKontrolModal.loading && !suratKontrolModal.error && suratKontrolModal.items.length === 0 && (
+              <div style={{ fontSize: 12, color: '#6b7280' }}>
+                Belum ada data Surat Kontrol{(form.no_kartu || form.no_rawat) ? ' untuk pasien ini' : ''}.
+              </div>
+            )}
 
-          {suratKontrolModal.items.length > 0 && (
-            <div style={{ overflow: 'auto', flex: 1, minHeight: 0, border: '1px solid #e5e7eb', borderRadius: 8 }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-                <thead style={{ position: 'sticky', top: 0, background: '#f3f4f6', zIndex: 1 }}>
-                  <tr>
-                    {['No.Rawat', 'No.SEP', 'No.Kartu', 'No.RM', 'Nama Pasien', 'Tgl.Lahir', 'J.K.', 'Diagnosa', 'Tgl.Surat', 'No.Surat', 'Tgl.Kontrol', 'Kode Dokter', 'Nama Dokter/Spesialis', 'Kode Poli', 'Nama Poli/Unit'].map((h) => (
-                      <th key={h} style={{ padding: 8, textAlign: 'left', borderBottom: '2px solid #e5e7eb', whiteSpace: 'nowrap', fontWeight: 600 }}>{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {suratKontrolModal.items.map((item, idx) => (
-                    <tr
-                      key={idx}
-                      onClick={() => handlePilihSuratKontrol(item)}
-                      style={{ background: idx % 2 === 0 ? '#ffffff' : '#f9fafb', cursor: 'pointer' }}
-                      onMouseEnter={(e) => { e.currentTarget.style.background = '#dbeafe'; }}
-                      onMouseLeave={(e) => { e.currentTarget.style.background = idx % 2 === 0 ? '#ffffff' : '#f9fafb'; }}
-                    >
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.no_rawat || '-'}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.no_sep || '-'}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.no_kartu || '-'}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.nomr || '-'}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{item.nama_pasien || '-'}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{formatTgl(item.tanggal_lahir)}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{item.jkel || '-'}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{item.diagawal ? `${item.diagawal} - ${item.nmdiagnosaawal}` : '-'}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{formatTgl(item.tgl_surat)}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.no_surat || '-'}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{formatTgl(item.tgl_rencana)}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.kd_dokter_bpjs || '-'}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{item.nm_dokter_bpjs || '-'}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.kd_poli_bpjs || '-'}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{item.nm_poli_bpjs || '-'}</td>
+            {suratKontrolModal.items.length > 0 && (
+              <div style={{ overflow: 'auto', flex: 1, minHeight: 0, border: '1px solid #e5e7eb', borderRadius: 0 }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                  <thead style={{ position: 'sticky', top: 0, background: '#f9fafb', zIndex: 1 }}>
+                    <tr>
+                      {['No.Rawat', 'No.SEP', 'No.Kartu', 'No.RM', 'Nama Pasien', 'Tgl.Lahir', 'J.K.', 'Diagnosa', 'Tgl.Surat', 'No.Surat', 'Tgl.Kontrol', 'Kode Dokter', 'Nama Dokter/Spesialis', 'Kode Poli', 'Nama Poli/Unit'].map((h) => (
+                        <th key={h} style={{ padding: 8, textAlign: 'left', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap', fontWeight: 600, color: '#374151' }}>{h}</th>
+                      ))}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          <div style={{ fontSize: 10, color: '#9ca3af' }}>Klik satu baris untuk mengisi No.SKDP/SPRI di form.</div>
+                  </thead>
+                  <tbody>
+                    {suratKontrolModal.items.map((item, idx) => (
+                      <tr
+                        key={idx}
+                        onClick={() => handlePilihSuratKontrol(item)}
+                        style={{ background: idx % 2 === 0 ? '#ffffff' : '#f9fafb', cursor: 'pointer' }}
+                        onMouseEnter={(e) => { e.currentTarget.style.background = '#F4FBF8'; }}
+                        onMouseLeave={(e) => { e.currentTarget.style.background = idx % 2 === 0 ? '#ffffff' : '#f9fafb'; }}
+                      >
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.no_rawat || '-'}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.no_sep || '-'}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.no_kartu || '-'}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.nomr || '-'}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{item.nama_pasien || '-'}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{formatTgl(item.tanggal_lahir)}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{item.jkel || '-'}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{item.diagawal ? `${item.diagawal} - ${item.nmdiagnosaawal}` : '-'}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{formatTgl(item.tgl_surat)}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.no_surat || '-'}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{formatTgl(item.tgl_rencana)}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.kd_dokter_bpjs || '-'}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{item.nm_dokter_bpjs || '-'}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.kd_poli_bpjs || '-'}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{item.nm_poli_bpjs || '-'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <div style={{ fontSize: 11.5, color: '#6b7280' }}>Klik satu baris untuk mengisi No.SKDP/SPRI di form.</div>
+          </div>
         </div>
       </div>
     )}
 
     {spriModal && (
       <div
-        style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100, padding: 20 }}
+        style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(15,23,42,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100, padding: 16 }}
         onClick={() => setSpriModal(null)}
       >
         <div
-          style={{ background: '#ffffff', borderRadius: 16, padding: 20, position: 'relative', maxWidth: 1200, width: '95%', maxHeight: '80vh', display: 'flex', flexDirection: 'column', gap: 12, overflow: 'hidden' }}
+          style={{ background: '#ffffff', borderRadius: 0, border: '1px solid #e5e7eb', boxShadow: '0 20px 50px rgba(15,23,42,0.22)', position: 'relative', maxWidth: 1200, width: '95%', maxHeight: '82vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
           onClick={(e) => e.stopPropagation()}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: 14, fontWeight: 600, color: '#111827' }}>Pilih dari SPRI Rawat Inap</span>
+          <div style={{ padding: '12px 16px', borderBottom: '1px solid #e5e7eb', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
+            <span style={{ fontSize: 14, fontWeight: 700, color: '#111827' }}>Pilih dari SPRI Rawat Inap</span>
             <button
               type="button"
               onClick={() => setSpriModal(null)}
-              style={{ background: 'transparent', border: 'none', fontSize: 20, cursor: 'pointer', color: '#6b7280', padding: 0, lineHeight: 1 }}
+              style={{ background: 'transparent', border: 'none', fontSize: 20, cursor: 'pointer', color: '#6b7280', width: 28, height: 28, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: 0, lineHeight: 1 }}
             >
               &times;
             </button>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, color: '#374151', cursor: 'pointer' }}>
-              <input type="radio" checked={spriModal.mode === 'surat'} onChange={() => setSpriModal((p) => (p ? { ...p, mode: 'surat' } : p))} />
-              Berdasar Tgl.Surat
-            </label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, color: '#374151', cursor: 'pointer' }}>
-              <input type="radio" checked={spriModal.mode === 'kontrol'} onChange={() => setSpriModal((p) => (p ? { ...p, mode: 'kontrol' } : p))} />
-              Berdasar Tgl.Kontrol
-            </label>
-            <input
-              type="date"
-              style={{ ...pillInput, flex: '0 0 150px' }}
-              value={spriModal.tglDari}
-              onChange={(e) => setSpriModal((p) => (p ? { ...p, tglDari: e.target.value } : p))}
-            />
-            <span style={{ fontSize: 12, color: '#374151' }}>s.d.</span>
-            <input
-              type="date"
-              style={{ ...pillInput, flex: '0 0 150px' }}
-              value={spriModal.tglAkhir}
-              onChange={(e) => setSpriModal((p) => (p ? { ...p, tglAkhir: e.target.value } : p))}
-            />
-            <input
-              type="text"
-              placeholder="Cari No.Rawat/No.Kartu/No.RM/Nama/No.Surat/Poli/Dokter"
-              style={{ ...pillInput, flex: '0 0 260px' }}
-              value={spriModal.search}
-              onChange={(e) => setSpriModal((p) => (p ? { ...p, search: e.target.value } : p))}
-            />
-            <button
-              type="button"
-              onClick={() => fetchSpriPasien({ mode: spriModal.mode, tglDari: spriModal.tglDari, tglAkhir: spriModal.tglAkhir, search: spriModal.search })}
-              style={{ padding: '7px 16px', borderRadius: 999, border: 'none', background: '#2563eb', color: '#fff', cursor: 'pointer', fontSize: 12, fontWeight: 500 }}
-            >
-              Cari
-            </button>
-          </div>
-
-          {spriModal.loading && <div style={{ fontSize: 12, color: '#6b7280' }}>Memuat daftar SPRI...</div>}
-          {spriModal.error && <div style={{ fontSize: 12, color: '#991b1b' }}>{spriModal.error}</div>}
-          {!spriModal.loading && !spriModal.error && spriModal.items.length === 0 && (
-            <div style={{ fontSize: 12, color: '#6b7280' }}>Tidak ditemukan data SPRI untuk filter ini.</div>
-          )}
-
-          {spriModal.items.length > 0 && (
-            <div style={{ overflow: 'auto', flex: 1, minHeight: 0, border: '1px solid #e5e7eb', borderRadius: 8 }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-                <thead style={{ position: 'sticky', top: 0, background: '#f3f4f6', zIndex: 1 }}>
-                  <tr>
-                    {['No.Rawat', 'No.Kartu', 'No.RM', 'Nama Pasien', 'Tgl.Lahir', 'J.K.', 'Diagnosa', 'Tgl.Surat', 'No.Surat', 'Tgl.Kontrol', 'Kode Dokter', 'Nama Dokter/Spesialis', 'Kode Poli', 'Nama Poli/Unit'].map((h) => (
-                      <th key={h} style={{ padding: 8, textAlign: 'left', borderBottom: '2px solid #e5e7eb', whiteSpace: 'nowrap', fontWeight: 600 }}>{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {spriModal.items.map((item, idx) => (
-                    <tr
-                      key={idx}
-                      onClick={() => handlePilihSpri(item)}
-                      style={{ background: idx % 2 === 0 ? '#ffffff' : '#f9fafb', cursor: 'pointer' }}
-                      onMouseEnter={(e) => { e.currentTarget.style.background = '#dbeafe'; }}
-                      onMouseLeave={(e) => { e.currentTarget.style.background = idx % 2 === 0 ? '#ffffff' : '#f9fafb'; }}
-                    >
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.no_rawat || '-'}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.no_kartu || '-'}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.nomr || '-'}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{item.nama_pasien || '-'}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{formatTgl(item.tanggal_lahir)}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{item.jkel || '-'}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{item.diagnosa || '-'}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{formatTgl(item.tgl_surat)}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.no_surat || '-'}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{formatTgl(item.tgl_rencana)}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.kd_dokter_bpjs || '-'}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{item.nm_dokter_bpjs || '-'}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.kd_poli_bpjs || '-'}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{item.nm_poli_bpjs || '-'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 12, flex: 1, minHeight: 0, overflow: 'hidden' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, color: '#374151', cursor: 'pointer' }}>
+                <input type="radio" checked={spriModal.mode === 'surat'} onChange={() => setSpriModal((p) => (p ? { ...p, mode: 'surat' } : p))} />
+                Berdasar Tgl.Surat
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, color: '#374151', cursor: 'pointer' }}>
+                <input type="radio" checked={spriModal.mode === 'kontrol'} onChange={() => setSpriModal((p) => (p ? { ...p, mode: 'kontrol' } : p))} />
+                Berdasar Tgl.Kontrol
+              </label>
+              <input
+                type="date"
+                style={{ ...pillInput, flex: '0 0 150px' }}
+                value={spriModal.tglDari}
+                onChange={(e) => setSpriModal((p) => (p ? { ...p, tglDari: e.target.value } : p))}
+              />
+              <span style={{ fontSize: 12, color: '#374151' }}>s.d.</span>
+              <input
+                type="date"
+                style={{ ...pillInput, flex: '0 0 150px' }}
+                value={spriModal.tglAkhir}
+                onChange={(e) => setSpriModal((p) => (p ? { ...p, tglAkhir: e.target.value } : p))}
+              />
+              <input
+                type="text"
+                placeholder="Cari No.Rawat/No.Kartu/No.RM/Nama/No.Surat/Poli/Dokter"
+                style={{ ...pillInput, flex: '0 0 260px' }}
+                value={spriModal.search}
+                onChange={(e) => setSpriModal((p) => (p ? { ...p, search: e.target.value } : p))}
+              />
+              <button
+                type="button"
+                onClick={() => fetchSpriPasien({ mode: spriModal.mode, tglDari: spriModal.tglDari, tglAkhir: spriModal.tglAkhir, search: spriModal.search })}
+                style={{ height: 30, padding: '0 16px', borderRadius: 0, border: 'none', background: '#04C99E', color: '#ffffff', cursor: 'pointer', fontSize: 12.5, fontWeight: 500 }}
+              >
+                Cari
+              </button>
             </div>
-          )}
-          <div style={{ fontSize: 10, color: '#9ca3af' }}>Klik satu baris untuk mengisi No.SKDP/SPRI di form.</div>
+
+            {spriModal.loading && <div style={{ fontSize: 12, color: '#6b7280' }}>Memuat daftar SPRI...</div>}
+            {spriModal.error && <div style={{ fontSize: 12, color: '#991b1b' }}>{spriModal.error}</div>}
+            {!spriModal.loading && !spriModal.error && spriModal.items.length === 0 && (
+              <div style={{ fontSize: 12, color: '#6b7280' }}>Tidak ditemukan data SPRI untuk filter ini.</div>
+            )}
+
+            {spriModal.items.length > 0 && (
+              <div style={{ overflow: 'auto', flex: 1, minHeight: 0, border: '1px solid #e5e7eb', borderRadius: 0 }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                  <thead style={{ position: 'sticky', top: 0, background: '#f9fafb', zIndex: 1 }}>
+                    <tr>
+                      {['No.Rawat', 'No.Kartu', 'No.RM', 'Nama Pasien', 'Tgl.Lahir', 'J.K.', 'Diagnosa', 'Tgl.Surat', 'No.Surat', 'Tgl.Kontrol', 'Kode Dokter', 'Nama Dokter/Spesialis', 'Kode Poli', 'Nama Poli/Unit'].map((h) => (
+                        <th key={h} style={{ padding: 8, textAlign: 'left', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap', fontWeight: 600, color: '#374151' }}>{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {spriModal.items.map((item, idx) => (
+                      <tr
+                        key={idx}
+                        onClick={() => handlePilihSpri(item)}
+                        style={{ background: idx % 2 === 0 ? '#ffffff' : '#f9fafb', cursor: 'pointer' }}
+                        onMouseEnter={(e) => { e.currentTarget.style.background = '#F4FBF8'; }}
+                        onMouseLeave={(e) => { e.currentTarget.style.background = idx % 2 === 0 ? '#ffffff' : '#f9fafb'; }}
+                      >
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.no_rawat || '-'}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.no_kartu || '-'}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.nomr || '-'}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{item.nama_pasien || '-'}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{formatTgl(item.tanggal_lahir)}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{item.jkel || '-'}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{item.diagnosa || '-'}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{formatTgl(item.tgl_surat)}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.no_surat || '-'}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{formatTgl(item.tgl_rencana)}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.kd_dokter_bpjs || '-'}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{item.nm_dokter_bpjs || '-'}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.kd_poli_bpjs || '-'}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{item.nm_poli_bpjs || '-'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <div style={{ fontSize: 11.5, color: '#6b7280' }}>Klik satu baris untuk mengisi No.SKDP/SPRI di form.</div>
+          </div>
         </div>
       </div>
     )}
 
     {dpjpLayananModal && (
       <div
-        style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100, padding: 20 }}
+        style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(15,23,42,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100, padding: 16 }}
         onClick={() => setDpjpLayananModal(null)}
       >
         <div
-          style={{ background: '#ffffff', borderRadius: 16, padding: 20, position: 'relative', maxWidth: 480, width: '95%', maxHeight: '80vh', display: 'flex', flexDirection: 'column', gap: 12, overflow: 'hidden' }}
+          style={{ background: '#ffffff', borderRadius: 0, border: '1px solid #e5e7eb', boxShadow: '0 20px 50px rgba(15,23,42,0.22)', position: 'relative', maxWidth: 500, width: '95%', maxHeight: '82vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
           onClick={(e) => e.stopPropagation()}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: 14, fontWeight: 600, color: '#111827' }}>
+          <div style={{ padding: '12px 16px', borderBottom: '1px solid #e5e7eb', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
+            <span style={{ fontSize: 14, fontWeight: 700, color: '#111827' }}>
               Referensi Dokter DPJP BPJS — {dpjpLayananModal.target === 'dpjp' ? 'Dokter DPJP' : 'DPJP Layanan'}
             </span>
             <button
               type="button"
               onClick={() => setDpjpLayananModal(null)}
-              style={{ background: 'transparent', border: 'none', fontSize: 20, cursor: 'pointer', color: '#6b7280', padding: 0, lineHeight: 1 }}
+              style={{ background: 'transparent', border: 'none', fontSize: 20, cursor: 'pointer', color: '#6b7280', width: 28, height: 28, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: 0, lineHeight: 1 }}
             >
               &times;
             </button>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <input
-              type="text"
-              placeholder="Cari kode/nama dokter..."
-              style={pillInput}
-              value={dpjpLayananModal.search}
-              onChange={(e) => setDpjpLayananModal((p) => (p ? { ...p, search: e.target.value } : p))}
-              onKeyDown={(e) => { if (e.key === 'Enter') fetchDpjpLayanan(dpjpLayananModal.search, dpjpLayananModal.target); }}
-            />
-            <button
-              type="button"
-              onClick={() => fetchDpjpLayanan(dpjpLayananModal.search, dpjpLayananModal.target)}
-              style={{ padding: '7px 16px', borderRadius: 999, border: 'none', background: '#2563eb', color: '#fff', cursor: 'pointer', fontSize: 12, fontWeight: 500 }}
-            >
-              Cari
-            </button>
-          </div>
-
-          {dpjpLayananModal.loading && <div style={{ fontSize: 12, color: '#6b7280' }}>Memuat daftar dokter...</div>}
-          {dpjpLayananModal.error && <div style={{ fontSize: 12, color: '#991b1b' }}>{dpjpLayananModal.error}</div>}
-          {!dpjpLayananModal.loading && !dpjpLayananModal.error && dpjpLayananModal.items.length === 0 && (
-            <div style={{ fontSize: 12, color: '#6b7280' }}>
-              Belum ada dokter yang di-mapping. Tambahkan lewat Pengaturan &gt; Bridging BPJS &gt; Mapping Dokter DPJP VCLAIM.
+          <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 12, flex: 1, minHeight: 0, overflow: 'hidden' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <input
+                type="text"
+                placeholder="Cari kode/nama dokter..."
+                style={pillInput}
+                value={dpjpLayananModal.search}
+                onChange={(e) => setDpjpLayananModal((p) => (p ? { ...p, search: e.target.value } : p))}
+                onKeyDown={(e) => { if (e.key === 'Enter') fetchDpjpLayanan(dpjpLayananModal.search, dpjpLayananModal.target); }}
+              />
+              <button
+                type="button"
+                onClick={() => fetchDpjpLayanan(dpjpLayananModal.search, dpjpLayananModal.target)}
+                style={{ height: 30, padding: '0 16px', borderRadius: 0, border: 'none', background: '#04C99E', color: '#ffffff', cursor: 'pointer', fontSize: 12.5, fontWeight: 500 }}
+              >
+                Cari
+              </button>
             </div>
-          )}
 
-          {dpjpLayananModal.items.length > 0 && (
-            <div style={{ overflow: 'auto', flex: 1, minHeight: 0, border: '1px solid #e5e7eb', borderRadius: 8 }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-                <thead style={{ position: 'sticky', top: 0, background: '#f3f4f6', zIndex: 1 }}>
-                  <tr>
-                    {['No.', 'Kode Dokter', 'Nama Dokter'].map((h) => (
-                      <th key={h} style={{ padding: 8, textAlign: 'left', borderBottom: '2px solid #e5e7eb', whiteSpace: 'nowrap', fontWeight: 600 }}>{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {dpjpLayananModal.items.map((item, idx) => (
-                    <tr
-                      key={idx}
-                      onClick={() => handlePilihDpjpLayanan(item)}
-                      style={{ background: idx % 2 === 0 ? '#ffffff' : '#f9fafb', cursor: 'pointer' }}
-                      onMouseEnter={(e) => { e.currentTarget.style.background = '#dbeafe'; }}
-                      onMouseLeave={(e) => { e.currentTarget.style.background = idx % 2 === 0 ? '#ffffff' : '#f9fafb'; }}
-                    >
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{idx + 1}.</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.kd_dokter_bpjs}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{item.nm_dokter_bpjs}</td>
+            {dpjpLayananModal.loading && <div style={{ fontSize: 12, color: '#6b7280' }}>Memuat daftar dokter...</div>}
+            {dpjpLayananModal.error && <div style={{ fontSize: 12, color: '#991b1b' }}>{dpjpLayananModal.error}</div>}
+            {!dpjpLayananModal.loading && !dpjpLayananModal.error && dpjpLayananModal.items.length === 0 && (
+              <div style={{ fontSize: 12, color: '#6b7280' }}>
+                Belum ada dokter yang di-mapping. Tambahkan lewat Pengaturan &gt; Bridging BPJS &gt; Mapping Dokter DPJP VCLAIM.
+              </div>
+            )}
+
+            {dpjpLayananModal.items.length > 0 && (
+              <div style={{ overflow: 'auto', flex: 1, minHeight: 0, border: '1px solid #e5e7eb', borderRadius: 0 }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                  <thead style={{ position: 'sticky', top: 0, background: '#f9fafb', zIndex: 1 }}>
+                    <tr>
+                      {['No.', 'Kode Dokter', 'Nama Dokter'].map((h) => (
+                        <th key={h} style={{ padding: 8, textAlign: 'left', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap', fontWeight: 600, color: '#374151' }}>{h}</th>
+                      ))}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {dpjpLayananModal.items.map((item, idx) => (
+                      <tr
+                        key={idx}
+                        onClick={() => handlePilihDpjpLayanan(item)}
+                        style={{ background: idx % 2 === 0 ? '#ffffff' : '#f9fafb', cursor: 'pointer' }}
+                        onMouseEnter={(e) => { e.currentTarget.style.background = '#F4FBF8'; }}
+                        onMouseLeave={(e) => { e.currentTarget.style.background = idx % 2 === 0 ? '#ffffff' : '#f9fafb'; }}
+                      >
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{idx + 1}.</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.kd_dokter_bpjs}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{item.nm_dokter_bpjs}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <div style={{ fontSize: 11.5, color: '#6b7280' }}>
+              Klik satu baris untuk mengisi {dpjpLayananModal.target === 'dpjp' ? 'Kd DPJP & Dokter DPJP' : 'Kd DPJP Layanan & DPJP Layanan'} di form. Menampilkan kode/nama dokter versi BPJS (bukan dokter lokal).
             </div>
-          )}
-          <div style={{ fontSize: 10, color: '#9ca3af' }}>
-            Klik satu baris untuk mengisi {dpjpLayananModal.target === 'dpjp' ? 'Kd DPJP & Dokter DPJP' : 'Kd DPJP Layanan & DPJP Layanan'} di form. Menampilkan kode/nama dokter versi BPJS (bukan dokter lokal).
           </div>
         </div>
       </div>
@@ -1845,250 +2067,256 @@ export const ModalPengajuanSEP: React.FC<ModalPengajuanSEPProps> = ({ editingIte
 
     {faskesModal && (
       <div
-        style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100, padding: 20 }}
+        style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(15,23,42,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100, padding: 16 }}
         onClick={() => setFaskesModal(null)}
       >
         <div
-          style={{ background: '#ffffff', borderRadius: 16, padding: 20, position: 'relative', maxWidth: 560, width: '95%', maxHeight: '80vh', display: 'flex', flexDirection: 'column', gap: 12, overflow: 'hidden' }}
+          style={{ background: '#ffffff', borderRadius: 0, border: '1px solid #e5e7eb', boxShadow: '0 20px 50px rgba(15,23,42,0.22)', position: 'relative', maxWidth: 560, width: '95%', maxHeight: '82vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
           onClick={(e) => e.stopPropagation()}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: 14, fontWeight: 600, color: '#111827' }}>Cari Faskes Perujuk (PPK Rujukan)</span>
+          <div style={{ padding: '12px 16px', borderBottom: '1px solid #e5e7eb', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
+            <span style={{ fontSize: 14, fontWeight: 700, color: '#111827' }}>Cari Faskes Perujuk (PPK Rujukan)</span>
             <button
               type="button"
               onClick={() => setFaskesModal(null)}
-              style={{ background: 'transparent', border: 'none', fontSize: 20, cursor: 'pointer', color: '#6b7280', padding: 0, lineHeight: 1 }}
+              style={{ background: 'transparent', border: 'none', fontSize: 20, cursor: 'pointer', color: '#6b7280', width: 28, height: 28, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: 0, lineHeight: 1 }}
             >
               &times;
             </button>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <input
-              type="text"
-              placeholder="Nama/kode faskes yang dicari..."
-              style={pillInput}
-              value={faskesModal.search}
-              onChange={(e) => setFaskesModal((p) => (p ? { ...p, search: e.target.value } : p))}
-              onKeyDown={(e) => { if (e.key === 'Enter') fetchFaskes(faskesModal.search); }}
-            />
-            <button
-              type="button"
-              onClick={() => fetchFaskes(faskesModal.search)}
-              style={{ padding: '7px 16px', borderRadius: 999, border: 'none', background: '#2563eb', color: '#fff', cursor: 'pointer', fontSize: 12, fontWeight: 500 }}
-            >
-              Cari
-            </button>
-          </div>
-
-          {faskesModal.loading && <div style={{ fontSize: 12, color: '#6b7280' }}>Mencari faskes...</div>}
-          {faskesModal.error && <div style={{ fontSize: 12, color: '#991b1b' }}>{faskesModal.error}</div>}
-          {!faskesModal.loading && !faskesModal.error && faskesModal.search && faskesModal.items.length === 0 && (
-            <div style={{ fontSize: 12, color: '#6b7280' }}>Tidak ditemukan faskes untuk kata kunci ini.</div>
-          )}
-          {!faskesModal.loading && !faskesModal.error && !faskesModal.search && (
-            <div style={{ fontSize: 12, color: '#6b7280' }}>Ketik nama atau kode faskes, lalu tekan Enter/Cari.</div>
-          )}
-
-          {faskesModal.items.length > 0 && (
-            <div style={{ overflow: 'auto', flex: 1, minHeight: 0, border: '1px solid #e5e7eb', borderRadius: 8 }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-                <thead style={{ position: 'sticky', top: 0, background: '#f3f4f6', zIndex: 1 }}>
-                  <tr>
-                    {['No.', 'Kode Faskes', 'Nama Faskes'].map((h) => (
-                      <th key={h} style={{ padding: 8, textAlign: 'left', borderBottom: '2px solid #e5e7eb', whiteSpace: 'nowrap', fontWeight: 600 }}>{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {(['Faskes 1', 'Faskes 2/RS'] as const).map((section) => {
-                    const sectionItems = faskesModal.items.filter((it) => it.section === section);
-                    if (sectionItems.length === 0) return null;
-                    return (
-                      <React.Fragment key={section}>
-                        <tr style={{ background: '#eff6ff' }}>
-                          <td colSpan={3} style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', fontWeight: 700, color: '#1e40af' }}>{section}</td>
-                        </tr>
-                        {sectionItems.map((item, idx) => (
-                          <tr
-                            key={idx}
-                            onClick={() => handlePilihFaskes(item)}
-                            style={{ background: idx % 2 === 0 ? '#ffffff' : '#f9fafb', cursor: 'pointer' }}
-                            onMouseEnter={(e) => { e.currentTarget.style.background = '#dbeafe'; }}
-                            onMouseLeave={(e) => { e.currentTarget.style.background = idx % 2 === 0 ? '#ffffff' : '#f9fafb'; }}
-                          >
-                            <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{idx + 1}.</td>
-                            <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.kode}</td>
-                            <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{item.nama}</td>
-                          </tr>
-                        ))}
-                      </React.Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
+          <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 12, flex: 1, minHeight: 0, overflow: 'hidden' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <input
+                type="text"
+                placeholder="Nama/kode faskes yang dicari..."
+                style={pillInput}
+                value={faskesModal.search}
+                onChange={(e) => setFaskesModal((p) => (p ? { ...p, search: e.target.value } : p))}
+                onKeyDown={(e) => { if (e.key === 'Enter') fetchFaskes(faskesModal.search); }}
+              />
+              <button
+                type="button"
+                onClick={() => fetchFaskes(faskesModal.search)}
+                style={{ height: 30, padding: '0 16px', borderRadius: 0, border: 'none', background: '#04C99E', color: '#ffffff', cursor: 'pointer', fontSize: 12.5, fontWeight: 500 }}
+              >
+                Cari
+              </button>
             </div>
-          )}
-          <div style={{ fontSize: 10, color: '#9ca3af' }}>Klik satu baris untuk mengisi Kode/Nama PPK Rujukan di form.</div>
+
+            {faskesModal.loading && <div style={{ fontSize: 12, color: '#6b7280' }}>Mencari faskes...</div>}
+            {faskesModal.error && <div style={{ fontSize: 12, color: '#991b1b' }}>{faskesModal.error}</div>}
+            {!faskesModal.loading && !faskesModal.error && faskesModal.search && faskesModal.items.length === 0 && (
+              <div style={{ fontSize: 12, color: '#6b7280' }}>Tidak ditemukan faskes untuk kata kunci ini.</div>
+            )}
+            {!faskesModal.loading && !faskesModal.error && !faskesModal.search && (
+              <div style={{ fontSize: 12, color: '#6b7280' }}>Ketik nama atau kode faskes, lalu tekan Enter/Cari.</div>
+            )}
+
+            {faskesModal.items.length > 0 && (
+              <div style={{ overflow: 'auto', flex: 1, minHeight: 0, border: '1px solid #e5e7eb', borderRadius: 0 }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                  <thead style={{ position: 'sticky', top: 0, background: '#f9fafb', zIndex: 1 }}>
+                    <tr>
+                      {['No.', 'Kode Faskes', 'Nama Faskes'].map((h) => (
+                        <th key={h} style={{ padding: 8, textAlign: 'left', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap', fontWeight: 600, color: '#374151' }}>{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(['Faskes 1', 'Faskes 2/RS'] as const).map((section) => {
+                      const sectionItems = faskesModal.items.filter((it) => it.section === section);
+                      if (sectionItems.length === 0) return null;
+                      return (
+                        <React.Fragment key={section}>
+                          <tr style={{ background: '#EBFAED' }}>
+                            <td colSpan={3} style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', fontWeight: 700, color: '#04B58E' }}>{section}</td>
+                          </tr>
+                          {sectionItems.map((item, idx) => (
+                            <tr
+                              key={idx}
+                              onClick={() => handlePilihFaskes(item)}
+                              style={{ background: idx % 2 === 0 ? '#ffffff' : '#f9fafb', cursor: 'pointer' }}
+                              onMouseEnter={(e) => { e.currentTarget.style.background = '#F4FBF8'; }}
+                              onMouseLeave={(e) => { e.currentTarget.style.background = idx % 2 === 0 ? '#ffffff' : '#f9fafb'; }}
+                            >
+                              <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{idx + 1}.</td>
+                              <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.kode}</td>
+                              <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{item.nama}</td>
+                            </tr>
+                          ))}
+                        </React.Fragment>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <div style={{ fontSize: 11.5, color: '#6b7280' }}>Klik satu baris untuk mengisi Kode/Nama PPK Rujukan di form.</div>
+          </div>
         </div>
       </div>
     )}
 
     {diagnosaModal && (
       <div
-        style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100, padding: 20 }}
+        style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(15,23,42,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100, padding: 16 }}
         onClick={() => setDiagnosaModal(null)}
       >
         <div
-          style={{ background: '#ffffff', borderRadius: 16, padding: 20, position: 'relative', maxWidth: 560, width: '95%', maxHeight: '80vh', display: 'flex', flexDirection: 'column', gap: 12, overflow: 'hidden' }}
+          style={{ background: '#ffffff', borderRadius: 0, border: '1px solid #e5e7eb', boxShadow: '0 20px 50px rgba(15,23,42,0.22)', position: 'relative', maxWidth: 560, width: '95%', maxHeight: '82vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
           onClick={(e) => e.stopPropagation()}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: 14, fontWeight: 600, color: '#111827' }}>Cari Referensi Diagnosa (ICD-10)</span>
+          <div style={{ padding: '12px 16px', borderBottom: '1px solid #e5e7eb', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
+            <span style={{ fontSize: 14, fontWeight: 700, color: '#111827' }}>Cari Referensi Diagnosa (ICD-10)</span>
             <button
               type="button"
               onClick={() => setDiagnosaModal(null)}
-              style={{ background: 'transparent', border: 'none', fontSize: 20, cursor: 'pointer', color: '#6b7280', padding: 0, lineHeight: 1 }}
+              style={{ background: 'transparent', border: 'none', fontSize: 20, cursor: 'pointer', color: '#6b7280', width: 28, height: 28, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: 0, lineHeight: 1 }}
             >
               &times;
             </button>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <input
-              type="text"
-              placeholder="Kode ICD-10 atau nama penyakit..."
-              style={pillInput}
-              value={diagnosaModal.search}
-              onChange={(e) => setDiagnosaModal((p) => (p ? { ...p, search: e.target.value } : p))}
-              onKeyDown={(e) => { if (e.key === 'Enter') fetchDiagnosa(diagnosaModal.search); }}
-            />
-            <button
-              type="button"
-              onClick={() => fetchDiagnosa(diagnosaModal.search)}
-              style={{ padding: '7px 16px', borderRadius: 999, border: 'none', background: '#2563eb', color: '#fff', cursor: 'pointer', fontSize: 12, fontWeight: 500 }}
-            >
-              Cari
-            </button>
-          </div>
-
-          {diagnosaModal.loading && <div style={{ fontSize: 12, color: '#6b7280' }}>Mencari diagnosa...</div>}
-          {diagnosaModal.error && <div style={{ fontSize: 12, color: '#991b1b' }}>{diagnosaModal.error}</div>}
-          {!diagnosaModal.loading && !diagnosaModal.error && diagnosaModal.search && diagnosaModal.items.length === 0 && (
-            <div style={{ fontSize: 12, color: '#6b7280' }}>Tidak ditemukan diagnosa untuk kata kunci ini.</div>
-          )}
-          {!diagnosaModal.loading && !diagnosaModal.error && !diagnosaModal.search && (
-            <div style={{ fontSize: 12, color: '#6b7280' }}>Ketik kode ICD-10 atau nama penyakit, lalu tekan Enter/Cari.</div>
-          )}
-
-          {diagnosaModal.items.length > 0 && (
-            <div style={{ overflow: 'auto', flex: 1, minHeight: 0, border: '1px solid #e5e7eb', borderRadius: 8 }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-                <thead style={{ position: 'sticky', top: 0, background: '#f3f4f6', zIndex: 1 }}>
-                  <tr>
-                    {['No.', 'Kode ICD X', 'Nama Penyakit'].map((h) => (
-                      <th key={h} style={{ padding: 8, textAlign: 'left', borderBottom: '2px solid #e5e7eb', whiteSpace: 'nowrap', fontWeight: 600 }}>{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {diagnosaModal.items.map((item, idx) => (
-                    <tr
-                      key={idx}
-                      onClick={() => handlePilihDiagnosa(item)}
-                      style={{ background: idx % 2 === 0 ? '#ffffff' : '#f9fafb', cursor: 'pointer' }}
-                      onMouseEnter={(e) => { e.currentTarget.style.background = '#dbeafe'; }}
-                      onMouseLeave={(e) => { e.currentTarget.style.background = idx % 2 === 0 ? '#ffffff' : '#f9fafb'; }}
-                    >
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{idx + 1}.</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.kode}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{item.nama}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 12, flex: 1, minHeight: 0, overflow: 'hidden' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <input
+                type="text"
+                placeholder="Kode ICD-10 atau nama penyakit..."
+                style={pillInput}
+                value={diagnosaModal.search}
+                onChange={(e) => setDiagnosaModal((p) => (p ? { ...p, search: e.target.value } : p))}
+                onKeyDown={(e) => { if (e.key === 'Enter') fetchDiagnosa(diagnosaModal.search); }}
+              />
+              <button
+                type="button"
+                onClick={() => fetchDiagnosa(diagnosaModal.search)}
+                style={{ height: 30, padding: '0 16px', borderRadius: 0, border: 'none', background: '#04C99E', color: '#ffffff', cursor: 'pointer', fontSize: 12.5, fontWeight: 500 }}
+              >
+                Cari
+              </button>
             </div>
-          )}
-          <div style={{ fontSize: 10, color: '#9ca3af' }}>Klik satu baris untuk mengisi Kode/Nama Diagnosa Awal di form.</div>
+
+            {diagnosaModal.loading && <div style={{ fontSize: 12, color: '#6b7280' }}>Mencari diagnosa...</div>}
+            {diagnosaModal.error && <div style={{ fontSize: 12, color: '#991b1b' }}>{diagnosaModal.error}</div>}
+            {!diagnosaModal.loading && !diagnosaModal.error && diagnosaModal.search && diagnosaModal.items.length === 0 && (
+              <div style={{ fontSize: 12, color: '#6b7280' }}>Tidak ditemukan diagnosa untuk kata kunci ini.</div>
+            )}
+            {!diagnosaModal.loading && !diagnosaModal.error && !diagnosaModal.search && (
+              <div style={{ fontSize: 12, color: '#6b7280' }}>Ketik kode ICD-10 atau nama penyakit, lalu tekan Enter/Cari.</div>
+            )}
+
+            {diagnosaModal.items.length > 0 && (
+              <div style={{ overflow: 'auto', flex: 1, minHeight: 0, border: '1px solid #e5e7eb', borderRadius: 0 }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                  <thead style={{ position: 'sticky', top: 0, background: '#f9fafb', zIndex: 1 }}>
+                    <tr>
+                      {['No.', 'Kode ICD X', 'Nama Penyakit'].map((h) => (
+                        <th key={h} style={{ padding: 8, textAlign: 'left', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap', fontWeight: 600, color: '#374151' }}>{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {diagnosaModal.items.map((item, idx) => (
+                      <tr
+                        key={idx}
+                        onClick={() => handlePilihDiagnosa(item)}
+                        style={{ background: idx % 2 === 0 ? '#ffffff' : '#f9fafb', cursor: 'pointer' }}
+                        onMouseEnter={(e) => { e.currentTarget.style.background = '#F4FBF8'; }}
+                        onMouseLeave={(e) => { e.currentTarget.style.background = idx % 2 === 0 ? '#ffffff' : '#f9fafb'; }}
+                      >
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{idx + 1}.</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.kode}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{item.nama}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <div style={{ fontSize: 11.5, color: '#6b7280' }}>Klik satu baris untuk mengisi Kode/Nama Diagnosa Awal di form.</div>
+          </div>
         </div>
       </div>
     )}
 
     {poliModal && (
       <div
-        style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100, padding: 20 }}
+        style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(15,23,42,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100, padding: 16 }}
         onClick={() => setPoliModal(null)}
       >
         <div
-          style={{ background: '#ffffff', borderRadius: 16, padding: 20, position: 'relative', maxWidth: 480, width: '95%', maxHeight: '80vh', display: 'flex', flexDirection: 'column', gap: 12, overflow: 'hidden' }}
+          style={{ background: '#ffffff', borderRadius: 0, border: '1px solid #e5e7eb', boxShadow: '0 20px 50px rgba(15,23,42,0.22)', position: 'relative', maxWidth: 500, width: '95%', maxHeight: '82vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
           onClick={(e) => e.stopPropagation()}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: 14, fontWeight: 600, color: '#111827' }}>Referensi Poli BPJS</span>
+          <div style={{ padding: '12px 16px', borderBottom: '1px solid #e5e7eb', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
+            <span style={{ fontSize: 14, fontWeight: 700, color: '#111827' }}>Referensi Poli BPJS</span>
             <button
               type="button"
               onClick={() => setPoliModal(null)}
-              style={{ background: 'transparent', border: 'none', fontSize: 20, cursor: 'pointer', color: '#6b7280', padding: 0, lineHeight: 1 }}
+              style={{ background: 'transparent', border: 'none', fontSize: 20, cursor: 'pointer', color: '#6b7280', width: 28, height: 28, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: 0, lineHeight: 1 }}
             >
               &times;
             </button>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <input
-              type="text"
-              placeholder="Cari kode/nama poli..."
-              style={pillInput}
-              value={poliModal.search}
-              onChange={(e) => setPoliModal((p) => (p ? { ...p, search: e.target.value } : p))}
-              onKeyDown={(e) => { if (e.key === 'Enter') fetchPoliBpjs(poliModal.search); }}
-            />
-            <button
-              type="button"
-              onClick={() => fetchPoliBpjs(poliModal.search)}
-              style={{ padding: '7px 16px', borderRadius: 999, border: 'none', background: '#2563eb', color: '#fff', cursor: 'pointer', fontSize: 12, fontWeight: 500 }}
-            >
-              Cari
-            </button>
-          </div>
-
-          {poliModal.loading && <div style={{ fontSize: 12, color: '#6b7280' }}>Memuat daftar poli...</div>}
-          {poliModal.error && <div style={{ fontSize: 12, color: '#991b1b' }}>{poliModal.error}</div>}
-          {!poliModal.loading && !poliModal.error && poliModal.items.length === 0 && (
-            <div style={{ fontSize: 12, color: '#6b7280' }}>
-              Belum ada poli yang di-mapping. Tambahkan lewat Pengaturan &gt; Bridging BPJS &gt; Mapping Poli VCLAIM.
+          <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 12, flex: 1, minHeight: 0, overflow: 'hidden' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <input
+                type="text"
+                placeholder="Cari kode/nama poli..."
+                style={pillInput}
+                value={poliModal.search}
+                onChange={(e) => setPoliModal((p) => (p ? { ...p, search: e.target.value } : p))}
+                onKeyDown={(e) => { if (e.key === 'Enter') fetchPoliBpjs(poliModal.search); }}
+              />
+              <button
+                type="button"
+                onClick={() => fetchPoliBpjs(poliModal.search)}
+                style={{ height: 30, padding: '0 16px', borderRadius: 0, border: 'none', background: '#04C99E', color: '#ffffff', cursor: 'pointer', fontSize: 12.5, fontWeight: 500 }}
+              >
+                Cari
+              </button>
             </div>
-          )}
 
-          {poliModal.items.length > 0 && (
-            <div style={{ overflow: 'auto', flex: 1, minHeight: 0, border: '1px solid #e5e7eb', borderRadius: 8 }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-                <thead style={{ position: 'sticky', top: 0, background: '#f3f4f6', zIndex: 1 }}>
-                  <tr>
-                    {['No.', 'Kode Poli', 'Nama Poli'].map((h) => (
-                      <th key={h} style={{ padding: 8, textAlign: 'left', borderBottom: '2px solid #e5e7eb', whiteSpace: 'nowrap', fontWeight: 600 }}>{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {poliModal.items.map((item, idx) => (
-                    <tr
-                      key={idx}
-                      onClick={() => handlePilihPoli(item)}
-                      style={{ background: idx % 2 === 0 ? '#ffffff' : '#f9fafb', cursor: 'pointer' }}
-                      onMouseEnter={(e) => { e.currentTarget.style.background = '#dbeafe'; }}
-                      onMouseLeave={(e) => { e.currentTarget.style.background = idx % 2 === 0 ? '#ffffff' : '#f9fafb'; }}
-                    >
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{idx + 1}.</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.kd_poli_bpjs}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{item.nm_poli_bpjs}</td>
+            {poliModal.loading && <div style={{ fontSize: 12, color: '#6b7280' }}>Memuat daftar poli...</div>}
+            {poliModal.error && <div style={{ fontSize: 12, color: '#991b1b' }}>{poliModal.error}</div>}
+            {!poliModal.loading && !poliModal.error && poliModal.items.length === 0 && (
+              <div style={{ fontSize: 12, color: '#6b7280' }}>
+                Belum ada poli yang di-mapping. Tambahkan lewat Pengaturan &gt; Bridging BPJS &gt; Mapping Poli VCLAIM.
+              </div>
+            )}
+
+            {poliModal.items.length > 0 && (
+              <div style={{ overflow: 'auto', flex: 1, minHeight: 0, border: '1px solid #e5e7eb', borderRadius: 0 }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                  <thead style={{ position: 'sticky', top: 0, background: '#f9fafb', zIndex: 1 }}>
+                    <tr>
+                      {['No.', 'Kode Poli', 'Nama Poli'].map((h) => (
+                        <th key={h} style={{ padding: 8, textAlign: 'left', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap', fontWeight: 600, color: '#374151' }}>{h}</th>
+                      ))}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          <div style={{ fontSize: 10, color: '#9ca3af' }}>Klik satu baris untuk mengisi Kode/Nama Poli Tujuan di form. Menampilkan kode/nama poli versi BPJS (bukan poli lokal).</div>
+                  </thead>
+                  <tbody>
+                    {poliModal.items.map((item, idx) => (
+                      <tr
+                        key={idx}
+                        onClick={() => handlePilihPoli(item)}
+                        style={{ background: idx % 2 === 0 ? '#ffffff' : '#f9fafb', cursor: 'pointer' }}
+                        onMouseEnter={(e) => { e.currentTarget.style.background = '#F4FBF8'; }}
+                        onMouseLeave={(e) => { e.currentTarget.style.background = idx % 2 === 0 ? '#ffffff' : '#f9fafb'; }}
+                      >
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{idx + 1}.</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{item.kd_poli_bpjs}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>{item.nm_poli_bpjs}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <div style={{ fontSize: 11.5, color: '#6b7280' }}>Klik satu baris untuk mengisi Kode/Nama Poli Tujuan di form. Menampilkan kode/nama poli versi BPJS (bukan poli lokal).</div>
+          </div>
         </div>
       </div>
     )}

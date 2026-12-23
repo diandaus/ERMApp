@@ -4,7 +4,7 @@ import { AkunPeruriView } from './AkunPeruri';
 import { buildDokumenPasienPdf } from './peruriDokumenPasienPdf';
 import { ModalCariDokter } from '../components/ModalCariDokter';
 import { ModalCariCaraBayar } from '../components/ModalCariCaraBayar';
-import { type RingkasanTarget, OTP_SALAH_EVENT, inputUlangOtp, kdDokterDariNamaRingkasan, kdDokterOtpSalah, opsiSimpanRingkasan, tandaTanganRingkasan, tandaTanganRingkasanMassal, unduhDokumenTte, unduhDokumenTteMassal } from './peruriTteRingkasan';
+import { type JenisDokumenPerluDiproses, type RingkasanTarget, OTP_SALAH_EVENT, buildPdfTarget, inputUlangOtp, kdDokterDariNamaRingkasan, kdDokterOtpSalah, opsiSimpanRingkasan, tandaTanganRingkasan, tandaTanganRingkasanMassal, unduhDokumenTte, unduhDokumenTteMassal } from './peruriTteRingkasan';
 
 // Peruri.tsx — shell sidebar modul Bridging Peruri (integrasi TTE/e-meterai
 // PERURI), dibuka fullscreen dari Bridging.tsx (persis pola BridgingBpjsView/
@@ -259,13 +259,24 @@ const DashboardSection: React.FC = () => {
 };
 
 // PerluDiprosesSection — submenu "Lihat Dokumen / Perlu Diproses": semua
-// pasien (reg_periksa) dlm rentang tanggal, dikelompokkan per dokter. Data
-// baru dimuat setelah klik "Tampilkan" (sama pola Penyimpanan Berkas Digital).
+// dokumen yang belum di-TTE (Ringkasan Perawatan, Triase IGD, Awal Medis IGD)
+// dlm rentang tanggal registrasi, dikelompokkan per dokter penandatangan.
 type PerluDiprosesRow = {
-  no_rawat: string; no_rkm_medis: string; nm_pasien: string; tgl_registrasi: string; jam_reg: string;
+  no_rawat: string; no_rkm_medis: string; nm_pasien: string;
+  tgl_lahir?: string; jk?: string; umur?: string;
+  tgl_registrasi: string; jam_reg: string;
   status_lanjut: string; kd_dokter: string; nm_dokter: string; nm_poli: string; png_jawab: string;
+  jenis_dokumen: JenisDokumenPerluDiproses;
+  triase_jenis?: 'primer' | 'sekunder' | '';
   dok_sudah: number; dok_belum: number;
 };
+
+const PERLU_DOKUMEN_OPTIONS = [
+  { value: 'Semua', label: 'Semua Dokumen' },
+  { value: 'Ringkasan Perawatan', label: 'Ringkasan Perawatan' },
+  { value: 'Triase IGD', label: 'Triase IGD' },
+  { value: 'Awal Medis IGD', label: 'Awal Medis IGD' },
+];
 
 const todayStr = () => {
   const d = new Date();
@@ -437,6 +448,7 @@ const PerluDiprosesSection: React.FC = () => {
   const [tglAwal, setTglAwal] = useFilterTersimpan('peruri.perlu.tglAwal', todayStr);
   const [tglAkhir, setTglAkhir] = useFilterTersimpan('peruri.perlu.tglAkhir', todayStr);
   const [jenis, setJenis] = useFilterTersimpan<JenisRawat>('peruri.perlu.jenis', 'Ralan');
+  const [jenisDokumen, setJenisDokumen] = useFilterTersimpan('peruri.perlu.jenisDokumen', 'Semua');
   const [kdDokter, setKdDokter] = useFilterTersimpan('peruri.perlu.kdDokter', '');
   // Dokter yg OTP-nya salah input → tombol "OTP" di header grupnya tampil.
   const [otpSalah, setOtpSalah] = React.useState<string[]>(() => kdDokterOtpSalah());
@@ -468,7 +480,7 @@ const PerluDiprosesSection: React.FC = () => {
     const id = ++reqId.current;
     setLoading(true);
     setError('');
-    const params = new URLSearchParams({ tgl_awal: tglAwal, tgl_akhir: tglAkhir, jenis });
+    const params = new URLSearchParams({ tgl_awal: tglAwal, tgl_akhir: tglAkhir, jenis, jenis_dokumen: jenisDokumen });
     if (kdDokter) params.set('kd_dokter', kdDokter);
     if (kdPj) params.set('kd_pj', kdPj);
     if (statusBayar) params.set('status_bayar', statusBayar);
@@ -497,7 +509,7 @@ const PerluDiprosesSection: React.FC = () => {
   React.useEffect(() => {
     muatData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tglAwal, tglAkhir, jenis, kdDokter, kdPj, statusBayar]);
+  }, [tglAwal, tglAkhir, jenis, jenisDokumen, kdDokter, kdPj, statusBayar]);
   React.useEffect(() => {
     if (searchPertama.current) { searchPertama.current = false; return; }
     const t = window.setTimeout(muatData, 400);
@@ -519,9 +531,11 @@ const PerluDiprosesSection: React.FC = () => {
   // Status "Sudah" = ada dokumen tercatat & semuanya sudah TTE. Selain itu
   // (belum ada dokumen / masih ada yg belum / tabel tracking tidak ada)
   // tampilkan tombol Tanda Tangan.
-  // Baris diidentifikasi no_rawat + kd_dokter (pasien ranap dgn >1 DPJP
-  // muncul di beberapa kartu dokter, masing2 dokumen & TTE sendiri).
-  const rowKey = (r: PerluDiprosesRow) => `${r.no_rawat}|${r.kd_dokter}`;
+  // Baris diidentifikasi no_rawat + kd_dokter + jenis_dokumen (1 pasien dgn
+  // dokter sama bisa punya Ringkasan Perawatan, Triase IGD, dan Awal Medis IGD
+  // yg masing-masing dokumen & TTE sendiri).
+  const rowKey = (r: Pick<PerluDiprosesRow, 'no_rawat' | 'kd_dokter' | 'jenis_dokumen'>) =>
+    `${r.no_rawat}|${r.kd_dokter}|${r.jenis_dokumen || 'Ringkasan Perawatan'}`;
   const [busyKey, setBusyKey] = React.useState<string | null>(null);
   // Pilihan utk TTE massal (per kartu dokter — 1 OTP berlaku per dokter).
   const [dipilih, setDipilih] = React.useState<Set<string>>(new Set());
@@ -548,14 +562,13 @@ const PerluDiprosesSection: React.FC = () => {
   };
 
   // Tombol mata — buka PDF dokumen yg AKAN di-TTE di tab baru, TANPA kirim
-  // apa pun ke Peruri (pola handlePreviewTtd di ModalHasilLabPK.tsx). Nama
-  // penanda tangan = dokter baris ini, sama dgn yg nanti dikirim ke Peruri.
+  // apa pun ke Peruri (mendukung Ringkasan Perawatan, Triase IGD, Awal Medis IGD).
   const handlePreview = async (r: PerluDiprosesRow) => {
     // Tab dibuka duluan (sinkron dgn klik) supaya tidak diblokir popup blocker.
     const win = window.open('', '_blank');
     setBusyKey(rowKey(r));
     try {
-      const { pdfBytes } = await buildDokumenPasienPdf(r.no_rawat, { namaPengesah: r.nm_dokter });
+      const { pdfBytes } = await buildPdfTarget(r);
       const url = URL.createObjectURL(new Blob([pdfBytes as BlobPart], { type: 'application/pdf' }));
       if (win) win.location.href = url; else window.open(url, '_blank');
     } catch (err) {
@@ -623,6 +636,7 @@ const PerluDiprosesSection: React.FC = () => {
         <input type="date" value={tglAwal} onChange={(e) => setTglAwal(e.target.value)} style={filterInputStyle} />
         <span style={{ fontSize: 13, color: '#6b7280' }}>s/d</span>
         <input type="date" value={tglAkhir} onChange={(e) => setTglAkhir(e.target.value)} style={filterInputStyle} />
+        <FilterSelect value={jenisDokumen} onChange={setJenisDokumen} options={PERLU_DOKUMEN_OPTIONS} lebar={185} />
         <FilterPilihan kode={kdDokter} nama={nmDokter} placeholder="Semua Dokter" Modal={ModalCariDokter} onChange={(kd, nm) => { setKdDokter(kd); setNmDokter(nm); }} />
         <FilterPilihan kode={kdPj} nama={nmPj} placeholder="Semua Cara Bayar" lebar={180} Modal={ModalCariCaraBayar} onChange={(kd, nm) => { setKdPj(kd); setNmPj(nm); }} />
         <FilterSelect value={statusBayar} onChange={setStatusBayar} options={STATUS_BAYAR_OPTIONS} />
@@ -636,7 +650,7 @@ const PerluDiprosesSection: React.FC = () => {
         <ResetFilterButton
           disabled={loading}
           onClick={() => {
-            setTglAwal(todayStr()); setTglAkhir(todayStr()); setJenis('Ralan');
+            setTglAwal(todayStr()); setTglAkhir(todayStr()); setJenis('Ralan'); setJenisDokumen('Semua');
             setKdDokter(''); setNmDokter(''); setKdPj(''); setNmPj(''); setStatusBayar(''); setSearch('');
           }}
         />
@@ -685,7 +699,7 @@ const PerluDiprosesSection: React.FC = () => {
                   const adaProses = massalDokter !== null || busyKey !== null;
                   return (
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12, justifyContent: 'flex-end' }}>
-                      <div style={{ fontSize: 12, color: '#065f46', fontWeight: 600 }}>{g.items.length} pasien</div>
+                      <div style={{ fontSize: 12, color: '#065f46', fontWeight: 600 }}>{g.items.length} dokumen</div>
                       {bisaDipilih.length > 0 && (
                         <button
                           type="button"
@@ -715,6 +729,7 @@ const PerluDiprosesSection: React.FC = () => {
                     <th style={thStyle}>Tgl Registrasi</th>
                     <th style={thStyle}>Poli</th>
                     <th style={thStyle}>Cara Bayar</th>
+                    <th style={thStyle}>Dokumen</th>
                     <th style={thStyle}>Status TTE</th>
                     {/* Kolom pilih: header & baris SAMA2 rata kanan supaya checkbox
                         "Pilih Semua" sejajar vertikal dgn checkbox tiap baris. */}
@@ -746,21 +761,29 @@ const PerluDiprosesSection: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {g.items.map((r, i) => (
-                    <tr key={r.no_rawat} style={{ background: dipilih.has(rowKey(r)) ? '#ecfdf5' : i % 2 === 0 ? '#ffffff' : '#f9fafb' }}>
-                      <td style={tdStyle}>{i + 1}</td>
-                      <td style={{ ...tdStyle, whiteSpace: 'nowrap' }}>{r.no_rawat}</td>
-                      <td style={{ ...tdStyle, whiteSpace: 'nowrap' }}>{r.no_rkm_medis}</td>
-                      <td style={tdStyle}>{r.nm_pasien}</td>
-                      <td style={{ ...tdStyle, whiteSpace: 'nowrap' }}>{r.tgl_registrasi} {r.jam_reg}</td>
-                      <td style={tdStyle}>{r.nm_poli}</td>
-                      <td style={tdStyle}>{r.png_jawab}</td>
-                      <td style={{ ...tdStyle, whiteSpace: 'nowrap' }}>{statusTte(r)}</td>
-                      <td style={{ ...tdStyle, textAlign: 'right' }}>
-                        <input type="checkbox" checked={dipilih.has(rowKey(r))} disabled={massalDokter !== null} onChange={() => togglePilih(rowKey(r))} />
-                      </td>
-                    </tr>
-                  ))}
+                  {g.items.map((r, i) => {
+                    const badge = badgeJenisDokumen[r.jenis_dokumen] || badgeJenisDokumen.Lainnya;
+                    return (
+                      <tr key={rowKey(r)} style={{ background: dipilih.has(rowKey(r)) ? '#ecfdf5' : i % 2 === 0 ? '#ffffff' : '#f9fafb' }}>
+                        <td style={tdStyle}>{i + 1}</td>
+                        <td style={{ ...tdStyle, whiteSpace: 'nowrap' }}>{r.no_rawat}</td>
+                        <td style={{ ...tdStyle, whiteSpace: 'nowrap' }}>{r.no_rkm_medis}</td>
+                        <td style={tdStyle}>{r.nm_pasien}</td>
+                        <td style={{ ...tdStyle, whiteSpace: 'nowrap' }}>{r.tgl_registrasi} {r.jam_reg}</td>
+                        <td style={tdStyle}>{r.nm_poli}</td>
+                        <td style={tdStyle}>{r.png_jawab}</td>
+                        <td style={{ ...tdStyle, whiteSpace: 'nowrap' }}>
+                          <span style={{ padding: '2px 8px', borderRadius: 0, background: badge.bg, color: badge.fg, fontSize: 11, fontWeight: 600 }}>
+                            {r.jenis_dokumen || 'Ringkasan Perawatan'}
+                          </span>
+                        </td>
+                        <td style={{ ...tdStyle, whiteSpace: 'nowrap' }}>{statusTte(r)}</td>
+                        <td style={{ ...tdStyle, textAlign: 'right' }}>
+                          <input type="checkbox" checked={dipilih.has(rowKey(r))} disabled={massalDokter !== null} onChange={() => togglePilih(rowKey(r))} />
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -770,7 +793,7 @@ const PerluDiprosesSection: React.FC = () => {
 
       {loaded && !loading && !error && (
         <div style={{ fontSize: 11, color: '#6b7280', textAlign: 'right' }}>
-          {new Set(rows.map((r) => r.no_rawat)).size} pasien · {groups.length} dokter
+          {rows.length} dokumen · {new Set(rows.map((r) => r.no_rawat)).size} pasien · {groups.length} dokter
           {!tteTersedia && ' · tabel tracking_dokumen_ttd tidak ditemukan, status TTE tidak bisa dicek'}
         </div>
       )}
@@ -804,10 +827,12 @@ const targetTtdUlang = (r: SelesaiRow): RingkasanTarget | null => {
   return null;
 };
 
-const JENIS_DOKUMEN_OPTIONS = ['Semua', 'Ringkasan Perawatan', 'Hasil Lab', 'Hasil Radiologi', 'Hasil USG', 'Lainnya'];
+const JENIS_DOKUMEN_OPTIONS = ['Semua', 'Ringkasan Perawatan', 'Triase IGD', 'Awal Medis IGD', 'Hasil Lab', 'Hasil Radiologi', 'Hasil USG', 'Lainnya'];
 
 const badgeJenisDokumen: Record<string, { bg: string; fg: string }> = {
   'Ringkasan Perawatan': { bg: '#dbeafe', fg: '#1e40af' },
+  'Triase IGD': { bg: '#ffedd5', fg: '#9a3412' },
+  'Awal Medis IGD': { bg: '#dcfce7', fg: '#166534' },
   'Hasil Lab': { bg: '#fef3c7', fg: '#92400e' },
   'Hasil Radiologi': { bg: '#ede9fe', fg: '#5b21b6' },
   'Hasil USG': { bg: '#cffafe', fg: '#155e75' },
@@ -901,12 +926,20 @@ const SelesaiSection: React.FC = () => {
     return Array.from(map.values());
   }, [rows]);
 
-  // Ringkasan → sekalian simpan ke Berkas Rawat. Lab/Radiologi → hanya
-  // diunduh; simpan Berkas Rawat utk keduanya sudah diatur modal masing2
-  // dgn penamaan sendiri.
+  // Ringkasan / Triase IGD / Awal Medis IGD → sekalian simpan ke Berkas Rawat
+  // sesuai prefix jenisBerkasKlaim Khanza Desktop. Lab/Radiologi → hanya
+  // diunduh; simpan Berkas Rawat utk keduanya sudah diatur modal masing2.
   const opsiSimpan = (r: SelesaiRow) => {
-    if (r.jenis_dokumen !== 'Ringkasan Perawatan') return undefined;
-    return opsiSimpanRingkasan({ no_rawat: r.no_rawat, kd_dokter: kdDokterDariNamaRingkasan(r.nama_dokumen) });
+    if (r.jenis_dokumen === 'Ringkasan Perawatan') {
+      return opsiSimpanRingkasan({ no_rawat: r.no_rawat, kd_dokter: kdDokterDariNamaRingkasan(r.nama_dokumen) });
+    }
+    if (r.jenis_dokumen === 'Triase IGD') {
+      return { no_rawat: r.no_rawat, no_order: '', prefix: 'Triase_' };
+    }
+    if (r.jenis_dokumen === 'Awal Medis IGD') {
+      return { no_rawat: r.no_rawat, no_order: '', prefix: 'Awal_Medis_IGD_' };
+    }
+    return undefined;
   };
 
   const handleUnduh = async (r: SelesaiRow) => {

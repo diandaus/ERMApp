@@ -139,13 +139,27 @@ func getPersetujuanUmum(db *sql.DB) gin.HandlerFunc {
 		}
 		// Isian awal dari kunjungan & data pasien.
 		var nm, rm, jk, ktp, tlp, alamat, umur, pj, hub, almtPj, agama, tglLahir, tglReg string
+		var umurTh int
+		var nmKel, hubKel, almtKel string
+		// Alamat pasien & keluarga dilengkapi kelurahan/kecamatan/kabupaten
+		// (seperti cetakan Khanza) agar tidak perlu diketik ulang.
 		err := db.QueryRow(`
 			SELECT IFNULL(p.nm_pasien,''), r.no_rkm_medis, IFNULL(p.jk,''), IFNULL(p.no_ktp,''), IFNULL(p.no_tlp,''),
-				IFNULL(p.alamat,''), IFNULL(CONCAT(r.umurdaftar,' ',r.sttsumur),''), IFNULL(r.p_jawab,''),
+				CONCAT_WS(', ', NULLIF(NULLIF(TRIM(p.alamat),''),'-'), NULLIF(NULLIF(kel.nm_kel,''),'-'),
+					NULLIF(NULLIF(kec.nm_kec,''),'-'), NULLIF(NULLIF(kab.nm_kab,''),'-')),
+				IFNULL(CONCAT(r.umurdaftar,' ',r.sttsumur),''), IFNULL(r.p_jawab,''),
 				IFNULL(r.hubunganpj,''), IFNULL(r.almt_pj,''), IFNULL(p.agama,''),
-				IFNULL(DATE_FORMAT(p.tgl_lahir,'%Y-%m-%d'),''), IFNULL(DATE_FORMAT(r.tgl_registrasi,'%Y-%m-%d'),'')
+				IFNULL(DATE_FORMAT(p.tgl_lahir,'%Y-%m-%d'),''), IFNULL(DATE_FORMAT(r.tgl_registrasi,'%Y-%m-%d'),''),
+				IFNULL(TIMESTAMPDIFF(YEAR, p.tgl_lahir, r.tgl_registrasi), 0),
+				IFNULL(p.namakeluarga,''), IFNULL(p.keluarga,''),
+				CONCAT_WS(', ', NULLIF(NULLIF(TRIM(p.alamatpj),''),'-'), NULLIF(NULLIF(p.kelurahanpj,''),'-'),
+					NULLIF(NULLIF(p.kecamatanpj,''),'-'), NULLIF(NULLIF(p.kabupatenpj,''),'-'))
 			FROM reg_periksa r JOIN pasien p ON p.no_rkm_medis = r.no_rkm_medis
-			WHERE r.no_rawat = ?`, noRawat).Scan(&nm, &rm, &jk, &ktp, &tlp, &alamat, &umur, &pj, &hub, &almtPj, &agama, &tglLahir, &tglReg)
+			LEFT JOIN kelurahan kel ON kel.kd_kel = p.kd_kel
+			LEFT JOIN kecamatan kec ON kec.kd_kec = p.kd_kec
+			LEFT JOIN kabupaten kab ON kab.kd_kab = p.kd_kab
+			WHERE r.no_rawat = ?`, noRawat).Scan(&nm, &rm, &jk, &ktp, &tlp, &alamat, &umur, &pj, &hub, &almtPj, &agama, &tglLahir, &tglReg,
+			&umurTh, &nmKel, &hubKel, &almtKel)
 		if err == sql.ErrNoRows {
 			c.JSON(http.StatusNotFound, gin.H{"error": "Kunjungan tidak ditemukan"})
 			return
@@ -157,6 +171,7 @@ func getPersetujuanUmum(db *sql.DB) gin.HandlerFunc {
 			"no_rkm_medis": rm, "nm_pasien": nm, "jk": jk, "no_ktp": ktp, "no_tlp": tlp, "alamat": alamat,
 			"umur": umur, "tgl_lahir": tglLahir, "tgl_registrasi": tglReg, "agama": agama,
 			"p_jawab": pj, "hubunganpj": hub, "almt_pj": almtPj,
+			"umur_tahun": umurTh, "namakeluarga": nmKel, "keluarga": hubKel, "alamat_keluarga": almtKel,
 		}
 
 		var s struct {

@@ -40,9 +40,19 @@ import { getCurrentUserNip } from '../utils/currentUser';
 // di alur ini, dokter P.J. sekaligus perujuknya) — datanya tetap dikirim
 // ke backend sbg patient.kd_dokter di handleSubmit, cuma tanpa input field.
 
+export type EditUsgData = {
+  noorder?: string;
+  tgl_periksa: string;
+  jam: string;
+  hasil: string;
+  nip?: string;
+  nama_petugas?: string;
+};
+
 type ModalInputUSGProps = {
   patient: any;
-  noorder: string;
+  noorder?: string;
+  editData?: EditUsgData | null;
   onClose: () => void;
   onSaved: () => void;
 };
@@ -79,16 +89,19 @@ export function parseHasilUsg(teks: string): { hasil: string; kesan: string; sar
   return { hasil: out.hasil.join('\n').trim(), kesan: out.kesan.join('\n').trim(), saran: out.saran.join('\n').trim() };
 }
 
-export const ModalInputUSG: React.FC<ModalInputUSGProps> = ({ patient, noorder, onClose, onSaved }) => {
+export const ModalInputUSG: React.FC<ModalInputUSGProps> = ({ patient, noorder = '', editData = null, onClose, onSaved }) => {
+  const isEdit = !!editData;
+  const effectiveNoOrder = noorder || editData?.noorder || '';
+
   const [visible, setVisible] = React.useState(false);
   React.useEffect(() => {
     const t = setTimeout(() => setVisible(true), 10);
     return () => clearTimeout(t);
   }, []);
-  const handleClose = () => {
+  const handleClose = React.useCallback(() => {
     setVisible(false);
     setTimeout(onClose, 300);
-  };
+  }, [onClose]);
 
   const [loading, setLoading] = React.useState(true);
   const [exams, setExams] = React.useState<ExamRow[]>([]);
@@ -115,22 +128,22 @@ export const ModalInputUSG: React.FC<ModalInputUSGProps> = ({ patient, noorder, 
   const [previewingPdf, setPreviewingPdf] = React.useState(false);
   // TTE Peruri — nama dokumen di tracking (awalan "USG_" → jenis "Hasil
   // USG" di Peruri > Selesai) & file Berkas Rawat USG_<no_rawat>_<noorder>_signed.pdf.
-  const namaDokumenTte = `USG_${noorder}_${String(patient?.no_rawat || '').replace(/\//g, '')}.pdf`;
-  const opsiBerkasTte = { no_rawat: patient?.no_rawat || '', no_order: noorder, prefix: 'USG_' };
-  const [sudahAdaHasil, setSudahAdaHasil] = React.useState(false);
+  const namaDokumenTte = `USG_${effectiveNoOrder}_${String(patient?.no_rawat || '').replace(/\//g, '')}.pdf`;
+  const opsiBerkasTte = { no_rawat: patient?.no_rawat || '', no_order: effectiveNoOrder, prefix: 'USG_' };
+  const [sudahAdaHasil, setSudahAdaHasil] = React.useState(isEdit);
   const [lastTteOrderId, setLastTteOrderId] = React.useState('');
   const [tteBusy, setTteBusy] = React.useState<'' | 'otp' | 'unduh' | 'ttd'>('');
 
   React.useEffect(() => {
-    if (!patient?.no_rawat) return;
+    if (!patient?.no_rawat || !effectiveNoOrder) return;
     let aktif = true;
     cariOrderIdTte(patient.no_rawat, namaDokumenTte).then((id) => { if (aktif && id) setLastTteOrderId(id); });
     return () => { aktif = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [patient?.no_rawat, noorder]);
+  }, [patient?.no_rawat, effectiveNoOrder]);
 
   const buatPdfTte = (preview: boolean) => buildHasilRadiologiPdfUntukTtd({
-    noorder,
+    noorder: effectiveNoOrder,
     kdDokterPj: patient.kd_dokter,
     namaDokterPj: patient.nm_dokter || '',
     hasil,
@@ -231,35 +244,73 @@ export const ModalInputUSG: React.FC<ModalInputUSGProps> = ({ patient, noorder, 
   const [loadingFoto, setLoadingFoto] = React.useState(false);
   const [previewFoto, setPreviewFoto] = React.useState<string | null>(null);
 
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || showTemplateModal || previewFoto || Swal.isVisible()) return;
+      handleClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showTemplateModal, previewFoto, handleClose]);
+
   const todayStr = () => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   };
 
-  // Muat detail permintaan — daftar pemeriksaan (biasanya cuma "USG",
-  // kode RJ.OBG) + hasil/petugas yg SUDAH pernah diisi sebelumnya (kalau
-  // dokter membuka ulang order yg sama utk koreksi), reuse endpoint yg
-  // sama dgn ModalHasilRadiologi.tsx.
+  // Muat detail permintaan / prefill editData.
   React.useEffect(() => {
     (async () => {
       setLoading(true);
       try {
-        const res = await fetch(`/api/radiologi/permintaan/${encodeURIComponent(noorder)}`);
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Gagal memuat detail permintaan USG');
-        setExams((data.pemeriksaan || []).map((e: ExamRow) => ({ kd_jenis_prw: e.kd_jenis_prw, nm_perawatan: e.nm_perawatan })));
-        if (data.hasil_terakhir) {
-          const p = parseHasilUsg(data.hasil_terakhir);
-          setHasil(p.hasil);
-          setKesan(p.kesan);
-          setSaran(p.saran);
+        if (editData) {
+          const parsed = parseHasilUsg(editData.hasil || '');
+          setHasil(parsed.hasil);
+          setKesan(parsed.kesan);
+          setSaran(parsed.saran);
+          setSudahAdaHasil(true);
+          setOtomatisJam(false);
+          let tglIso = editData.tgl_periksa || '';
+          if (tglIso.includes('/')) {
+            const parts = tglIso.split('/');
+            if (parts.length === 3) tglIso = `${parts[2]}-${parts[1]}-${parts[0]}`;
+          }
+          setTglPeriksa(tglIso || todayStr());
+          setJamPeriksa((editData.jam || '').slice(0, 5));
+          if (editData.nip) {
+            setPetugasNip(editData.nip);
+            setPetugasQuery(editData.nama_petugas || editData.nip);
+          }
         }
-        setSudahAdaHasil(!!data.sudah_ada_hasil);
-        if (data.sudah_ada_hasil && data.petugas_nip_terakhir) {
-          setPetugasNip(data.petugas_nip_terakhir);
-          setPetugasQuery(data.petugas_nama_terakhir || data.petugas_nip_terakhir);
-        } else {
-          // Entri baru: Pengaturan > Mapping Petugas (usg) dulu, baru akun login.
+
+        if (effectiveNoOrder) {
+          const res = await fetch(`/api/radiologi/permintaan/${encodeURIComponent(effectiveNoOrder)}`);
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Gagal memuat detail permintaan USG');
+          setExams((data.pemeriksaan || []).map((e: ExamRow) => ({ kd_jenis_prw: e.kd_jenis_prw, nm_perawatan: e.nm_perawatan })));
+          if (!editData) {
+            if (data.hasil_terakhir) {
+              const p = parseHasilUsg(data.hasil_terakhir);
+              setHasil(p.hasil);
+              setKesan(p.kesan);
+              setSaran(p.saran);
+            }
+            setSudahAdaHasil(!!data.sudah_ada_hasil);
+          }
+          if (!editData?.nip) {
+            if (data.sudah_ada_hasil && data.petugas_nip_terakhir) {
+              setPetugasNip(data.petugas_nip_terakhir);
+              setPetugasQuery(data.petugas_nama_terakhir || data.petugas_nip_terakhir);
+            } else if (!editData) {
+              // Entri baru: Pengaturan > Mapping Petugas (usg) dulu, baru akun login.
+              const p = await resolvePetugasDefault('usg', getCurrentUserNip());
+              if (p) {
+                setPetugasNip(p.nip);
+                setPetugasQuery(p.nama);
+              }
+            }
+          }
+        } else if (!editData) {
           const p = await resolvePetugasDefault('usg', getCurrentUserNip());
           if (p) {
             setPetugasNip(p.nip);
@@ -267,30 +318,31 @@ export const ModalInputUSG: React.FC<ModalInputUSGProps> = ({ patient, noorder, 
           }
         }
       } catch (err) {
-        Swal.fire({ icon: 'error', title: 'Gagal', text: err instanceof Error ? err.message : 'Terjadi kesalahan' });
+        if (!editData) {
+          Swal.fire({ icon: 'error', title: 'Gagal', text: err instanceof Error ? err.message : 'Terjadi kesalahan' });
+        }
       } finally {
         setLoading(false);
       }
     })();
-    const now = new Date();
-    setTglPeriksa(todayStr());
-    setJamPeriksa(`${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`);
-  }, [noorder]);
+    if (!editData) {
+      const now = new Date();
+      setTglPeriksa(todayStr());
+      setJamPeriksa(`${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`);
+    }
+  }, [effectiveNoOrder, editData]);
 
   // Foto USG dari Orthanc — SENGAJA cuma ditampilkan kalau search_mode
   // backend "accession_number" (studi ketemu PERSIS by AccessionNumber =
-  // noorder, artinya benar dari mesin USG utk order ini). Kalau backend
-  // fallback ke "patient_id" (AccessionNumber belum ketemu, cari longgar
-  // by No.RM — lihat getDicomPreviewList/dicom_handler.go), foto TIDAK
-  // ditampilkan sama sekali — itulah penyebab bug foto rontgen lama pasien
-  // nyasar ke order USG baru yg dilaporkan user, dihindari di sini.
-  // Foto bisa masuk SETELAH modal dibuka (mesin USG baru kirim gambar ke
-  // Orthanc saat End Study) — jadi bisa dimuat ulang manual (tombol
-  // "Muat Ulang") & dicek otomatis tiap 10 detik selama masih kosong.
+  // noorder, artinya benar dari mesin USG utk order ini).
   const loadFoto = React.useCallback(async (silent = false) => {
+    if (!effectiveNoOrder) {
+      setFoto({ instances: [] });
+      return;
+    }
     if (!silent) setLoadingFoto(true);
     try {
-      const res = await fetch(`/api/satu-sehat/dicom/preview-list/${encodeURIComponent(noorder)}`);
+      const res = await fetch(`/api/satu-sehat/dicom/preview-list/${encodeURIComponent(effectiveNoOrder)}`);
       const data = await res.json();
       if (res.ok && data.search_mode === 'accession_number') {
         setFoto({ instances: Array.isArray(data.instances) ? data.instances : [] });
@@ -302,7 +354,7 @@ export const ModalInputUSG: React.FC<ModalInputUSGProps> = ({ patient, noorder, 
     } finally {
       if (!silent) setLoadingFoto(false);
     }
-  }, [noorder]);
+  }, [effectiveNoOrder]);
 
   React.useEffect(() => { loadFoto(); }, [loadFoto]);
 
@@ -324,7 +376,7 @@ export const ModalInputUSG: React.FC<ModalInputUSGProps> = ({ patient, noorder, 
   // Mapping Petugas > akun login.)
 
   const handleSubmit = async () => {
-    if (!petugasNip) {
+    if (!isEdit && !petugasNip) {
       Swal.fire({ icon: 'warning', title: 'Peringatan', text: 'Pilih Petugas dulu' });
       return;
     }
@@ -336,13 +388,67 @@ export const ModalInputUSG: React.FC<ModalInputUSGProps> = ({ patient, noorder, 
       Swal.fire({ icon: 'warning', title: 'Peringatan', text: 'Isi Hasil Pemeriksaan dulu' });
       return;
     }
+    if (jadikanTemplate && !namaTemplate.trim()) {
+      Swal.fire({ icon: 'warning', title: 'Peringatan', text: 'Isi Nama Template dulu (atau hilangkan centang Jadikan template).' });
+      return;
+    }
     setSaving(true);
     try {
+      if (isEdit && editData) {
+        const res = await fetch('/api/radiologi/hasil', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            no_rawat: patient.no_rawat,
+            tgl_periksa: editData.tgl_periksa,
+            jam: editData.jam,
+            hasil: composeHasilUsg(hasil, kesan, saran),
+            nip: petugasNip,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Gagal memperbarui hasil pemeriksaan USG');
+
+        let templateGagal = '';
+        if (jadikanTemplate) {
+          try {
+            const tr = await fetch('/api/radiologi/template-usg', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ kd_dokter: patient.kd_dokter, nama_template: namaTemplate.trim(), hasil, kesan, saran }),
+            });
+            const td = await tr.json().catch(() => ({}));
+            if (!tr.ok) throw new Error(td.error || 'Gagal menyimpan template');
+          } catch (e) {
+            templateGagal = e instanceof Error ? e.message : 'Gagal menyimpan template';
+          }
+        }
+
+        if (templateGagal) {
+          await Swal.fire({
+            icon: 'warning',
+            title: 'Hasil diperbarui',
+            html: `Hasil pemeriksaan USG berhasil diperbarui.<br/>Template gagal disimpan: <small>${templateGagal}</small>`,
+          });
+        } else {
+          await Swal.fire({
+            icon: 'success',
+            title: 'Berhasil!',
+            text: 'Hasil pemeriksaan USG berhasil diperbarui' + (jadikanTemplate ? ` — template "${namaTemplate.trim()}" dibuat` : ''),
+            timer: 2000,
+            showConfirmButton: false,
+          });
+        }
+        onSaved();
+        handleClose();
+        return;
+      }
+
       const res = await fetch('/api/radiologi/hasil', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          noorder,
+          noorder: effectiveNoOrder,
           no_rawat: patient.no_rawat,
           nip: petugasNip,
           kd_dokter: patient.kd_dokter,
@@ -367,7 +473,7 @@ export const ModalInputUSG: React.FC<ModalInputUSGProps> = ({ patient, noorder, 
           const up = await fetch('/api/radiologi/upload-foto-orthanc', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ noorder, instance_id: inst.id }),
+            body: JSON.stringify({ noorder: effectiveNoOrder, instance_id: inst.id }),
           });
           const upData = await up.json().catch(() => ({}));
           if (!up.ok) throw new Error(upData.error || 'Gagal upload foto');
@@ -452,7 +558,7 @@ export const ModalInputUSG: React.FC<ModalInputUSGProps> = ({ patient, noorder, 
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1AB1E5" strokeWidth="2.5" style={{ flexShrink: 0 }}>
                 <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" />
               </svg>
-              <span style={{ fontWeight: 600 }}>Input Hasil Pemeriksaan USG</span>
+              <span style={{ fontWeight: 600 }}>{isEdit ? 'Edit Hasil Pemeriksaan USG' : 'Input Hasil Pemeriksaan USG'}</span>
               {[patient?.no_rawat, patient?.no_rkm_medis, patient?.nm_pasien, patient?.umur]
                 .filter(Boolean)
                 .map((v, i) => (
@@ -529,12 +635,14 @@ export const ModalInputUSG: React.FC<ModalInputUSGProps> = ({ patient, noorder, 
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 400, marginBottom: 6, display: 'block', color: '#374151' }}>Tanggal / Jam</label>
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                    <input type="date" disabled={otomatisJam} value={tglPeriksa} onChange={(e) => setTglPeriksa(e.target.value)} style={{ ...inputStyle, width: 160 }} />
-                    <input type="time" disabled={otomatisJam} value={jamPeriksa} onChange={(e) => setJamPeriksa(e.target.value)} style={{ ...inputStyle, width: 90 }} />
-                    <label style={{ fontSize: 12, color: '#374151', display: 'flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}>
-                      <input type="checkbox" checked={otomatisJam} onChange={(e) => setOtomatisJam(e.target.checked)} />
-                      Otomatis
-                    </label>
+                    <input type="date" disabled={isEdit || otomatisJam} value={tglPeriksa} onChange={(e) => setTglPeriksa(e.target.value)} style={{ ...inputStyle, width: 160, ...(isEdit ? { background: '#f3f4f6', color: '#6b7280' } : {}) }} />
+                    <input type="time" disabled={isEdit || otomatisJam} value={jamPeriksa} onChange={(e) => setJamPeriksa(e.target.value)} style={{ ...inputStyle, width: 90, ...(isEdit ? { background: '#f3f4f6', color: '#6b7280' } : {}) }} />
+                    {!isEdit && (
+                      <label style={{ fontSize: 12, color: '#374151', display: 'flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}>
+                        <input type="checkbox" checked={otomatisJam} onChange={(e) => setOtomatisJam(e.target.checked)} />
+                        Otomatis
+                      </label>
+                    )}
                   </div>
                 </div>
 
@@ -645,9 +753,9 @@ export const ModalInputUSG: React.FC<ModalInputUSGProps> = ({ patient, noorder, 
             <button
               type="button"
               onClick={handlePreviewPdf}
-              disabled={previewingPdf || loading}
-              title="Lihat PDF yang akan dikirim ke Peruri untuk TTE"
-              style={{ padding: '12px 16px', borderRadius: 4, border: '1px solid #1AB1E5', background: '#fff', color: '#1AB1E5', cursor: (previewingPdf || loading) ? 'default' : 'pointer', fontSize: 14, fontWeight: 400, whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              disabled={previewingPdf || loading || !effectiveNoOrder}
+              title={effectiveNoOrder ? 'Lihat PDF yang akan dikirim ke Peruri untuk TTE' : 'No. Order tidak tersedia untuk preview PDF'}
+              style={{ padding: '12px 16px', borderRadius: 4, border: `1px solid ${!effectiveNoOrder ? '#d1d5db' : '#1AB1E5'}`, background: '#fff', color: (previewingPdf || loading || !effectiveNoOrder) ? '#9ca3af' : '#1AB1E5', cursor: (previewingPdf || loading || !effectiveNoOrder) ? 'default' : 'pointer', fontSize: 14, fontWeight: 400, whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 6 }}
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8Z"></path>
@@ -680,9 +788,9 @@ export const ModalInputUSG: React.FC<ModalInputUSGProps> = ({ patient, noorder, 
             <button
               type="button"
               onClick={handleTandaTanganUsg}
-              disabled={tteBusy !== '' || loading}
-              title="Tanda Tangan Elektronik (Peruri) — otomatis tersimpan ke Berkas Rawat"
-              style={{ padding: '8px 10px', borderRadius: 4, border: '1px solid #d1d5db', background: '#fff', color: (tteBusy !== '' || loading) ? '#9ca3af' : '#374151', cursor: (tteBusy !== '' || loading) ? 'default' : 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+              disabled={tteBusy !== '' || loading || !effectiveNoOrder}
+              title={effectiveNoOrder ? 'Tanda Tangan Elektronik (Peruri) — otomatis tersimpan ke Berkas Rawat' : 'No. Order tidak tersedia untuk TTE'}
+              style={{ padding: '8px 10px', borderRadius: 4, border: '1px solid #d1d5db', background: '#fff', color: (tteBusy !== '' || loading || !effectiveNoOrder) ? '#9ca3af' : '#374151', cursor: (tteBusy !== '' || loading || !effectiveNoOrder) ? 'default' : 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
             >
               <svg width="22" height="22" viewBox="0 1.5 14 11" fill="currentColor">
                       <path d="m 1.0324444,11.139308 c 0.0179,-0.1218 0.061,-0.2215 0.0958,-0.2215 0.0348,0 0.0633,-0.064 0.0633,-0.1428 0,-0.079 0.0321,-0.1428 0.0714,-0.1428 0.0393,0 0.0714,-0.064 0.0714,-0.1427 0,-0.079 0.0321,-0.1428 0.0714,-0.1428 0.0393,0 0.0714,-0.047 0.0714,-0.1045 0,-0.058 0.08,-0.2479001 0.17776,-0.4230001 0.12606,-0.2258 0.16557,-0.3794 0.13583,-0.528 -0.0254,-0.1269 0.002,-0.2942 0.0687,-0.4236 0.0608,-0.1177 0.18066,-0.4193 0.26627,-0.6702 0.0856,-0.251 0.17774,-0.4885 0.20472,-0.5277 0.027,-0.039 0.0925,-0.216 0.14571,-0.3927 0.0532,-0.1766 0.1232,-0.3517 0.15563,-0.389 0.0324,-0.037 0.059,-0.1417 0.059,-0.232 0,-0.09 0.0321,-0.1642 0.0714,-0.1642 0.0393,0 0.0714,-0.094 0.0714,-0.21 0,-0.1154 0.0321,-0.2298 0.0714,-0.254 0.0393,-0.024 0.073,-0.099 0.0749,-0.1649 0.002,-0.066 0.16547,-0.2492 0.36338,-0.4062 0.1979,-0.1571 0.43577,-0.3579 0.5286,-0.4462 0.0928,-0.088 0.1866,-0.1606 0.20838,-0.1606 0.0218,0 0.13637,-0.093 0.25466,-0.2056 0.11829,-0.113 0.3509,-0.2977 0.51691,-0.4104 0.16601,-0.1128 0.31254,-0.2291 0.32563,-0.2585 0.0131,-0.029 0.0683,-0.053 0.12276,-0.053 0.0544,0 0.21335,-0.064 0.35316,-0.1428 0.26925,-0.1512 0.60679,-0.1909 0.60679,-0.071 0,0.039 0.0421,0.071 0.0936,0.071 0.0515,0 0.15589,0.058 0.23201,0.1285 0.24872,0.231 0.37942,0.24 0.55068,0.038 0.30396,-0.3586 1.0957,-1.1308 1.25041,-1.2194 0.18638,-0.1068 0.51461,-0.1182 0.51461,-0.018 0,0.039 0.043,0.071 0.0956,0.071 0.12754,0 0.26131,0.3072 0.26131,0.6002 0,0.2369 -0.24982,0.6817 -0.50955,0.9073 -0.0731,0.063 -0.13294,0.139 -0.13294,0.1677 0,0.029 -0.0964,0.1422 -0.21416,0.2523 -0.23429,0.2188 -0.26247,0.3229 -0.12217,0.4512 0.18171,0.1662 0.89017,0.5482 1.01669,0.5482 0.0577,0 0.10491,0.029 0.10491,0.063 0,0.035 0.20949,0.1202 0.46554,0.1895 0.4572796,0.1237 0.4683696,0.1234 0.6246396,-0.018 0.1522,-0.1379 0.20395,-0.1411 1.19421,-0.074 0.56932,0.038 1.0438,0.078 1.05441,0.087 0.0106,0.01 0.0719,0.2706 0.13625,0.5806 0.22137,1.0669 0.1397,2.7256 -0.19548,3.9704001 l -0.0726,0.2698 -1.10376,0 -1.10375,0 0,-0.2142 c 0,-0.1178 -0.0321,-0.2142 -0.0714,-0.2142 -0.0393,0 -0.0714,-0.068 -0.0714,-0.1504 0,-0.1163 -0.0283,-0.1381 -0.12493,-0.096 -0.0687,0.03 -0.2373696,0.067 -0.3747896,0.083 -0.13742,0.016 -0.31799,0.063 -0.40128,0.1034 -0.15948,0.078 -0.59017,0.053 -1.4191,-0.084 -0.56756,-0.093 -0.48797,-0.091 -1.12627,-0.028 -0.26608,0.026 -0.50088,0.076 -0.52177,0.1096 -0.0539,0.087 -1.79571,0.078 -1.84994,-0.01 -0.0243,-0.039 -0.15276,-0.071 -0.28555,-0.071 -0.13279,0 -0.26128,-0.032 -0.28555,-0.071 -0.0243,-0.039 -0.15836,-0.071 -0.29798,-0.071 -0.20152,0 -0.30517,0.055 -0.50271,0.2677 -0.13687,0.1473 -0.29749,0.34 -0.35693,0.4284 -0.0594,0.088 -0.16674,0.1606 -0.23843,0.1606 -0.0717,0 -0.15021,0.032 -0.17447,0.071 -0.0243,0.039 -0.10154,0.071 -0.17172,0.071 -0.0702,0 -0.22087,0.046 -0.33487,0.1034 -0.11401,0.057 -0.33873,0.1244 -0.49939,0.1501 l -0.29211,0.047 0.0325,-0.2215 z m 0.83725,-0.2929 c 0.0243,-0.039 0.10648,-0.071 0.18268,-0.071 0.0762,0 0.13857,-0.032 0.13857,-0.071 0,-0.039 0.0482,-0.071 0.10708,-0.071 0.0589,0 0.10708,-0.048 0.10708,-0.1065 0,-0.1314 -0.28157,-0.4646 -0.39263,-0.4646 -0.11106,0 -0.39263,0.3332 -0.39263,0.4646 0,0.059 -0.0321,0.1065 -0.0714,0.1065 -0.0393,0 -0.0714,0.064 -0.0714,0.1428 0,0.1038 0.0476,0.1428 0.17426,0.1428 0.0958,0 0.19411,-0.032 0.21837,-0.071 z m 9.7914796,-0.4796 c 0.56959,-0.044 0.51279,0.02 0.6796,-0.7697001 0.10998,-0.5207 0.15529,-2.1091 0.0628,-2.2016 -0.0416,-0.042 -0.0756,-0.1661 -0.0756,-0.2766 0,-0.1106 -0.0399,-0.329 -0.0888,-0.4855 l -0.0888,-0.2844 -0.54608,0 c -0.62148,0 -0.64971,0.026 -0.55725,0.5046 0.11336,0.5873 0.075,1.9136 -0.0772,2.6663 -0.15299,0.7568001 -0.13618,1.0112001 0.0617,0.9332001 0.0652,-0.026 0.34848,-0.064 0.62959,-0.086 z M 6.1529444,9.9283079 c 0.15705,-0.042 0.48897,-0.1306 0.73759,-0.1971 0.4275,-0.1144 0.48566,-0.1141 1.07082,0.01 0.34032,0.07 0.81151,0.1273 1.04709,0.1279 0.50257,0.001 1.3830896,-0.1952 1.5309896,-0.3415 0.10718,-0.1061 0.23238,-0.8318 0.23976,-1.3898 0.005,-0.3722 -0.0687,-0.9074 -0.18342,-1.3327 -0.0786,-0.2915 -0.0876,-0.2983 -0.44116,-0.3348 -0.5742096,-0.059 -0.8963196,-0.1281 -0.8963196,-0.1915 0,-0.032 -0.0723,-0.082 -0.16062,-0.1096 -0.0883,-0.028 -0.36468,-0.1746 -0.61409,-0.326 -0.24941,-0.1514 -0.48231,-0.2753 -0.51756,-0.2753 -0.0352,0 -0.0641,-0.032 -0.0641,-0.071 0,-0.1875 -0.27918,-0.03 -0.65538,0.3706 -0.37178,0.3956 -0.41543,0.474 -0.41543,0.7454 0,0.1668 -0.0321,0.3232 -0.0714,0.3474 -0.0393,0.024 -0.0714,0.1069 -0.0714,0.1837 0,0.1551 -0.11414,0.3784 -0.30339,0.5936 -0.0687,0.078 -0.12493,0.1681 -0.12493,0.1999 0,0.1 0.34485,0.063 0.75135,-0.079 0.38822,-0.1364 0.39085,-0.1364 0.39085,0 0,0.078 -0.0993,0.2321 -0.22063,0.3429 l -0.22062,0.2015 -1.10194,0 c -0.7526,0 -1.12849,0.023 -1.18571,0.08 -0.0461,0.046 -0.17371,0.084 -0.28365,0.084 -0.10994,0 -0.19989,0.032 -0.19989,0.071 0,0.039 -0.0642,0.071 -0.14277,0.071 -0.0785,0 -0.14278,0.027 -0.14278,0.059 0,0.033 -0.0779,0.101 -0.17302,0.152 -0.18219,0.098 -0.28332,0.3465 -0.21403,0.5271 0.0461,0.1201 0.52553,0.3324 0.75054,0.3324 0.0805,0 0.19232,-0.046 0.24841,-0.1019 0.1151,-0.1151 0.14054,-0.6833 0.0306,-0.6833 -0.0393,0 -0.0714,-0.064 -0.0714,-0.1428 0,-0.1852 0.0407,-0.18 0.25311,0.033 0.12743,0.1274 0.17522,0.2528 0.17522,0.4598 0,0.1565 -0.0321,0.3044 -0.0714,0.3287 -0.13127,0.081 -0.0734,0.2215 0.12493,0.3028 0.22116,0.091 0.76798,0.071 1.19574,-0.043 z m -3.49888,-1.0793 c 0.20573,-0.3259 0.22956,-0.6039 0.0658,-0.7677 -0.0966,-0.097 -0.12355,-0.099 -0.1804,-0.013 -0.0368,0.055 -0.0861,0.1892 -0.10953,0.2971 -0.0235,0.108 -0.0656,0.1964 -0.0937,0.1964 -0.0642,0 -0.2167,0.3289 -0.2167,0.4673 0,0.063 0.0699,0.1038 0.17757,0.1038 0.12939,0 0.22625,-0.077 0.35694,-0.2842 z m 0.48514,0.048 c 0.26307,-0.271 0.4081,-0.5016 0.4081,-0.6489 0,-0.056 0.0241,-0.1128 0.0535,-0.1259 0.0294,-0.013 0.13385,-0.1992 0.23201,-0.4135 0.0982,-0.2144 0.31499,-0.5268 0.48186,-0.6942 0.16687,-0.1674 0.3034,-0.321 0.3034,-0.3412 0,-0.068 0.24679,-0.3411 1.08866,-1.2037 0.46134,-0.4727 0.8388,-0.888 0.8388,-0.9229 0,-0.1533 -0.39705,-0.4103 -0.63371,-0.4103 -0.16776,0 -0.63626,0.2586 -0.80241,0.443 -0.0635,0.071 -0.14859,0.1281 -0.18909,0.1281 -0.0405,0 -0.23766,0.1606 -0.43816,0.3569 -0.20049,0.1963 -0.3832,0.3569 -0.40602,0.3569 -0.0846,0 -0.78643,0.7789 -0.8785,0.9749 -0.0525,0.1117 -0.12374,0.2588 -0.15842,0.327 -0.0347,0.068 -0.0631,0.1726 -0.0631,0.232 0,0.059 -0.0321,0.1081 -0.0714,0.1081 -0.0393,0 -0.0714,0.094 -0.0714,0.2082 0,0.1145 -0.0388,0.2211 -0.0862,0.2369 -0.0576,0.019 -0.0357,0.083 0.0658,0.1919 0.22734,0.2441 0.34549,0.5655 0.24483,0.6662 -0.0449,0.045 -0.0817,0.1537 -0.0817,0.2417 0,0.088 -0.0321,0.1798 -0.0714,0.2041 -0.0732,0.045 -0.10182,0.3212 -0.0333,0.3212 0.0209,0 0.1414,-0.1064 0.2677,-0.2365 z m 2.72831,-1.0663 c 0.13638,-0.088 0.24836,-0.2008 0.24885,-0.2499 4.8e-4,-0.049 0.033,-0.089 0.0723,-0.089 0.0393,0 0.0714,-0.064 0.0714,-0.1428 0,-0.079 0.0321,-0.1427 0.0714,-0.1427 0.0393,0 0.0714,-0.08 0.0714,-0.1785 0,-0.2216 -0.0932,-0.2288 -0.23214,-0.018 -0.0582,0.088 -0.26617,0.3284 -0.4622,0.5335 -0.19602,0.2051 -0.3395,0.3899 -0.31884,0.4105 0.0753,0.075 0.23533,0.034 0.4779,-0.123 z"></path>
@@ -696,7 +804,7 @@ export const ModalInputUSG: React.FC<ModalInputUSGProps> = ({ patient, noorder, 
               onMouseOver={(e) => { if (!saving && !loading) e.currentTarget.style.background = '#0891B2'; }}
               onMouseOut={(e) => { if (!saving && !loading) e.currentTarget.style.background = '#1AB1E5'; }}
             >
-              {saving ? 'Menyimpan...' : 'Simpan Hasil Pemeriksaan USG'}
+              {saving ? 'Menyimpan...' : isEdit ? 'Simpan Perubahan' : 'Simpan Hasil Pemeriksaan USG'}
             </button>
           </div>
         </div>

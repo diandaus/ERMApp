@@ -311,6 +311,80 @@ func saveHasilRadiologi(db *sql.DB) gin.HandlerFunc {
 	}
 }
 
+// PUT /api/radiologi/hasil — perbarui teks bacaan hasil_radiologi (+ opsional
+// petugas di periksa_radiologi) berdasarkan composite key (no_rawat, tgl_periksa,
+// jam) tanpa menduplikasi tagihan/baris periksa_radiologi.
+func updateHasilRadiologi(db *sql.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var req struct {
+			NoRawat    string `json:"no_rawat" binding:"required"`
+			TglPeriksa string `json:"tgl_periksa" binding:"required"`
+			Jam        string `json:"jam" binding:"required"`
+			Hasil      string `json:"hasil" binding:"required"`
+			Nip        string `json:"nip"`
+		}
+		if err := c.ShouldBindJSON(&req); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		if strings.TrimSpace(req.Hasil) == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Hasil pemeriksaan wajib diisi"})
+			return
+		}
+
+		tgl := strings.TrimSpace(req.TglPeriksa)
+		if strings.Contains(tgl, "/") {
+			parts := strings.Split(tgl, "/")
+			if len(parts) == 3 {
+				tgl = parts[2] + "-" + parts[1] + "-" + parts[0]
+			}
+		}
+		jam := strings.TrimSpace(req.Jam)
+		if len(jam) == 5 {
+			jam += ":00"
+		}
+
+		tx, err := db.Begin()
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		defer tx.Rollback()
+
+		var exists int
+		if err := tx.QueryRow(`SELECT COUNT(*) FROM hasil_radiologi WHERE no_rawat = ? AND tgl_periksa = ? AND jam = ?`,
+			req.NoRawat, tgl, jam).Scan(&exists); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memeriksa data hasil: " + err.Error()})
+			return
+		}
+		if exists == 0 {
+			c.JSON(http.StatusNotFound, gin.H{"error": "Data hasil pemeriksaan tidak ditemukan"})
+			return
+		}
+
+		if _, err := tx.Exec(`UPDATE hasil_radiologi SET hasil = ? WHERE no_rawat = ? AND tgl_periksa = ? AND jam = ?`,
+			req.Hasil, req.NoRawat, tgl, jam); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memperbarui hasil pemeriksaan: " + err.Error()})
+			return
+		}
+
+		if strings.TrimSpace(req.Nip) != "" {
+			if _, err := tx.Exec(`UPDATE periksa_radiologi SET nip = ? WHERE no_rawat = ? AND tgl_periksa = ? AND jam = ?`,
+				strings.TrimSpace(req.Nip), req.NoRawat, tgl, jam); err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memperbarui petugas pemeriksaan: " + err.Error()})
+				return
+			}
+		}
+
+		if err := tx.Commit(); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+
+		c.JSON(http.StatusOK, gin.H{"message": "Hasil pemeriksaan USG berhasil diperbarui"})
+	}
+}
+
 // GET /api/radiologi/cetak/:noorder — data cetak "HASIL PEMERIKSAAN
 // RADIOLOGI", padanan BtnPrint1ActionPerformed di
 // DlgCariPeriksaRadiologi.java (Khanza Desktop). Berbeda dari Khanza (yg

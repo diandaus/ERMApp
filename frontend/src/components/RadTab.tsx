@@ -2,7 +2,7 @@ import React from 'react';
 import Swal from 'sweetalert2';
 import { khanzaRadiologiUrl } from '../utils/khanzaUrl';
 import { ModalInputRad } from './ModalInputRad';
-import { ModalInputUSG } from './ModalInputUSG';
+import { ModalInputUSG, type EditUsgData } from './ModalInputUSG';
 
 type RadTabProps = {
   patient: any;
@@ -25,9 +25,11 @@ export const RadTab: React.FC<RadTabProps> = ({ patient, kategoriUsg = false }) 
   const [loadingRadiologi, setLoadingRadiologi] = React.useState(false);
   const [gambarModal, setGambarModal] = React.useState<string | null>(null);
   const [sendingMwl, setSendingMwl] = React.useState(false);
-  // hasilUsgNoOrder — noorder yg sedang dibuka di ModalHasilRadiologi lewat
+  // hasilUsgNoOrder — noorder yg sedang dibuka di ModalInputUSG lewat
   // tombol "Input Hasil Pemeriksaan USG" (kategoriUsg). null = modal tertutup.
   const [hasilUsgNoOrder, setHasilUsgNoOrder] = React.useState<string | null>(null);
+  const [editUsgData, setEditUsgData] = React.useState<EditUsgData | null>(null);
+  const [usgRefreshKey, setUsgRefreshKey] = React.useState(0);
   const [preparingHasilUsg, setPreparingHasilUsg] = React.useState(false);
 
   React.useEffect(() => {
@@ -435,7 +437,7 @@ export const RadTab: React.FC<RadTabProps> = ({ patient, kategoriUsg = false }) 
                 {/* SEKSI 2 — Bacaan/Hasil Radiologi */}
                 <tr>
                   <td colSpan={7} style={{ fontSize: 13, fontWeight: 400, color: '#065f46', background: '#d1fae5', padding: '8px 14px', borderBottom: '1px solid #a7f3d0' }}>
-                    Bacaan / Hasil Radiologi
+                    {kategoriUsg ? 'Bacaan / Hasil Pemeriksaan USG' : 'Bacaan / Hasil Radiologi'}
                   </td>
                 </tr>
                 {radiolojiData.hasil.length === 0 ? (
@@ -449,7 +451,10 @@ export const RadTab: React.FC<RadTabProps> = ({ patient, kategoriUsg = false }) 
                     <tr style={{ background: '#f3f4f6' }}>
                       <th style={{ padding: '8px 10px', textAlign: 'left', fontWeight: 400, color: '#374151', borderBottom: '1px solid #e5e7eb' }}>No.</th>
                       <th style={{ padding: '8px 10px', textAlign: 'left', fontWeight: 400, color: '#374151', borderBottom: '1px solid #e5e7eb' }}>Tanggal/Jam</th>
-                      <th colSpan={5} style={{ padding: '8px 10px', textAlign: 'left', fontWeight: 400, color: '#374151', borderBottom: '1px solid #e5e7eb' }}>Hasil</th>
+                      <th colSpan={kategoriUsg ? 4 : 5} style={{ padding: '8px 10px', textAlign: 'left', fontWeight: 400, color: '#374151', borderBottom: '1px solid #e5e7eb' }}>Hasil</th>
+                      {kategoriUsg && (
+                        <th style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 400, color: '#374151', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>Aksi</th>
+                      )}
                     </tr>
                     {radiolojiData.hasil.map((h, idx) => (
                       <tr key={idx} style={{ borderBottom: '1px solid #f3f4f6' }}
@@ -458,11 +463,44 @@ export const RadTab: React.FC<RadTabProps> = ({ patient, kategoriUsg = false }) 
                       >
                         <td style={{ padding: '8px 10px', color: '#6b7280', verticalAlign: 'top' }}>{idx + 1}</td>
                         <td style={{ padding: '8px 10px', whiteSpace: 'nowrap', verticalAlign: 'top' }}>{h.tgl_periksa}{h.jam ? ' ' + h.jam : ''}</td>
-                        <td colSpan={5} style={{ padding: '8px 10px', lineHeight: 1.6 }}>
+                        <td colSpan={kategoriUsg ? 4 : 5} style={{ padding: '8px 10px', lineHeight: 1.6 }}>
                           {h.hasil ? h.hasil.split('\n').map((line: string, li: number) => (
                             <React.Fragment key={li}>{line}{li < h.hasil.split('\n').length - 1 && <br />}</React.Fragment>
                           )) : '-'}
                         </td>
+                        {kategoriUsg && (
+                          <td style={{ padding: '8px 10px', textAlign: 'right', verticalAlign: 'top', whiteSpace: 'nowrap' }}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setHasilUsgNoOrder(null);
+                                setEditUsgData({
+                                  noorder: h.noorder || '',
+                                  tgl_periksa: h.tgl_periksa_iso || h.tgl_periksa,
+                                  jam: h.jam || '',
+                                  hasil: h.hasil || '',
+                                  nip: h.nip || '',
+                                  nama_petugas: h.nama_petugas || '',
+                                });
+                              }}
+                              title="Edit hasil pemeriksaan USG"
+                              style={{
+                                height: 28, padding: '0 10px', borderRadius: 0,
+                                border: '1px solid #f59e0b', background: '#fff', color: '#d97706',
+                                cursor: 'pointer', fontSize: 12, fontWeight: 500,
+                                display: 'inline-flex', alignItems: 'center', gap: 5,
+                              }}
+                              onMouseEnter={(e) => { e.currentTarget.style.background = '#fffbeb'; }}
+                              onMouseLeave={(e) => { e.currentTarget.style.background = '#fff'; }}
+                            >
+                              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                                <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                              </svg>
+                              Edit
+                            </button>
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </>
@@ -531,14 +569,18 @@ export const RadTab: React.FC<RadTabProps> = ({ patient, kategoriUsg = false }) 
         />
       )}
 
-      {/* Modal Input Hasil Pemeriksaan USG — modal khusus (bukan
-          ModalHasilRadiologi.tsx), lihat komentar handleInputHasilUsg. */}
-      {hasilUsgNoOrder && (
+      {/* Modal Input / Edit Hasil Pemeriksaan USG */}
+      {(hasilUsgNoOrder || editUsgData) && (
         <ModalInputUSG
           patient={patient}
-          noorder={hasilUsgNoOrder}
-          onClose={() => setHasilUsgNoOrder(null)}
-          onSaved={fetchRiwayatRadiologi}
+          noorder={hasilUsgNoOrder || editUsgData?.noorder || ''}
+          editData={editUsgData}
+          onClose={() => { setHasilUsgNoOrder(null); setEditUsgData(null); }}
+          onSaved={() => {
+            fetchRiwayatRadiologi();
+            fetchRadiolojiData();
+            setUsgRefreshKey((k) => k + 1);
+          }}
         />
       )}
 
@@ -570,7 +612,7 @@ export const RadTab: React.FC<RadTabProps> = ({ patient, kategoriUsg = false }) 
     {kategoriUsg && (
       <div style={{ width: '30%', flexShrink: 0, marginTop: tombolRowTinggi }}>
         <div style={{ position: 'sticky', top: 0 }}>
-          <RiwayatUsgCard noRawat={patient.no_rawat} onLihatGambar={setGambarModal} />
+          <RiwayatUsgCard noRawat={patient.no_rawat} refreshKey={usgRefreshKey} onLihatGambar={setGambarModal} />
         </div>
       </div>
     )}
@@ -580,7 +622,7 @@ export const RadTab: React.FC<RadTabProps> = ({ patient, kategoriUsg = false }) 
 
 type RiwayatUsgItem = { no_rawat: string; tgl_periksa: string; jam: string; hasil: string; nm_dokter: string; gambar: string[] };
 
-const RiwayatUsgCard: React.FC<{ noRawat: string; onLihatGambar: (url: string) => void }> = ({ noRawat, onLihatGambar }) => {
+const RiwayatUsgCard: React.FC<{ noRawat: string; refreshKey?: number; onLihatGambar: (url: string) => void }> = ({ noRawat, refreshKey = 0, onLihatGambar }) => {
   const [list, setList] = React.useState<RiwayatUsgItem[]>([]);
   const [loading, setLoading] = React.useState(false);
 
@@ -594,7 +636,7 @@ const RiwayatUsgCard: React.FC<{ noRawat: string; onLihatGambar: (url: string) =
       .catch(() => { if (aktif) setList([]); })
       .finally(() => { if (aktif) setLoading(false); });
     return () => { aktif = false; };
-  }, [noRawat]);
+  }, [noRawat, refreshKey]);
 
   return (
     <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 0, display: 'flex', flexDirection: 'column', maxHeight: 'calc(100vh - 48px)', overflow: 'auto' }}>

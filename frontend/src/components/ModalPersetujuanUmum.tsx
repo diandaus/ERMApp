@@ -18,6 +18,7 @@ const PENGOBATAN_KEPADA = ['Diri Sendiri', 'Suami', 'Istri', 'Anak', 'Ayah', 'Ib
 type Prefill = {
   no_rkm_medis: string; nm_pasien: string; jk: string; no_ktp: string; no_tlp: string; alamat: string;
   umur: string; tgl_lahir: string; tgl_registrasi: string; agama: string; p_jawab: string; hubunganpj: string; almt_pj: string;
+  umur_tahun?: number; namakeluarga?: string; keluarga?: string; alamat_keluarga?: string;
 };
 
 type Props = { noRawat: string; onClose: () => void };
@@ -151,6 +152,35 @@ const AmbilFoto: React.FC<{ onAmbil: (dataUrl: string) => void }> = ({ onAmbil }
   );
 };
 
+// ---- Isi otomatis ----
+const ada = (v?: string) => !!v && v.trim() !== '' && v.trim() !== '-';
+const DIRI = (h: string) => /DIRI\s*SENDIRI/i.test(h);
+// Penanggung jawab kunjungan (reg_periksa), kalau kosong pakai keluarga di data pasien.
+const penanggung = (p: Prefill) => {
+  if (ada(p.p_jawab) && !DIRI(p.hubunganpj) && p.p_jawab.trim().toUpperCase() !== p.nm_pasien.trim().toUpperCase())
+    return {
+      nama: p.p_jawab.trim(), hub: kapital(p.hubunganpj || ''),
+      // almt_pj registrasi biasanya hanya jalan; pakai versi lengkap dari data pasien bila awalnya sama.
+      alamat: !ada(p.almt_pj) || (p.alamat_keluarga || '').toUpperCase().startsWith(p.almt_pj.trim().toUpperCase())
+        ? (p.alamat_keluarga || '') : p.almt_pj.trim(),
+    };
+  if (ada(p.namakeluarga) && !DIRI(p.keluarga || '') && p.namakeluarga!.trim().toUpperCase() !== p.nm_pasien.trim().toUpperCase())
+    return { nama: p.namakeluarga!.trim(), hub: kapital(p.keluarga || ''), alamat: p.alamat_keluarga || '' };
+  return null;
+};
+// Pasien yang menyatakan sendiri bila dewasa (>= 17 th); anak / bayi diwakili penanggung jawab.
+const pasienDewasa = (p: Prefill) => {
+  if (typeof p.umur_tahun === 'number' && p.tgl_lahir) return p.umur_tahun >= 17;
+  const m = /^(\d+)\s*(Th)?/i.exec(p.umur || '');
+  return !m || (!!m[2] && Number(m[1]) >= 17);
+};
+// Hubungan pembuat pernyataan → pasien dari sudut pandang pembuat ("pengobatan kepada").
+const PENGOBATAN_DARI_HUB: Record<string, string> = {
+  Ayah: 'Anak', Ibu: 'Anak', Kakek: '-', Nenek: '-', Suami: 'Istri', Istri: 'Suami', Anak: 'Orang Tua',
+  Kakak: 'Adik', Adik: 'Kakak', Saudara: 'Saudara', Keponakan: '-', Cucu: '-',
+};
+const JK_DARI_HUB: Record<string, string> = { Ayah: 'L', Suami: 'L', Kakek: 'L', Ibu: 'P', Istri: 'P', Nenek: 'P' };
+
 export const ModalPersetujuanUmum: React.FC<Props> = ({ noRawat, onClose }) => {
   const [loading, setLoading] = React.useState(true);
   const [saving, setSaving] = React.useState(false);
@@ -184,14 +214,19 @@ export const ModalPersetujuanUmum: React.FC<Props> = ({ noRawat, onClose }) => {
 
   const isiDariPasien = (p: Prefill) => {
     setBertindakAtas('Diri Sendiri'); setPengobatanKepada('Diri Sendiri');
-    setNamaPj(p.nm_pasien); setUmurPj(p.umur); setNoKtpPj(p.no_ktp && p.no_ktp !== '-' ? p.no_ktp : '');
-    setJkPj(p.jk); setNoTelp(p.no_tlp && p.no_tlp !== '-' ? p.no_tlp : ''); setAlamatPj(p.alamat && p.alamat !== '-' ? p.alamat : '');
+    setNamaPj(p.nm_pasien); setUmurPj(p.umur); setNoKtpPj(ada(p.no_ktp) ? p.no_ktp : '');
+    setJkPj(p.jk); setNoTelp(ada(p.no_tlp) ? p.no_tlp : ''); setAlamatPj(ada(p.alamat) ? p.alamat : '');
   };
   const isiDariPj = (p: Prefill) => {
-    const hub = kapital(p.hubunganpj || '');
-    setBertindakAtas(BERTINDAK_ATAS.includes(hub) ? hub : 'Saudara');
-    setNamaPj(p.p_jawab && p.p_jawab !== '-' ? p.p_jawab : ''); setUmurPj(''); setNoKtpPj(''); setJkPj('');
-    setAlamatPj(p.almt_pj && p.almt_pj !== '-' ? p.almt_pj : '');
+    const pj = penanggung(p);
+    if (!pj) { isiDariPasien(p); return; }
+    const hub = BERTINDAK_ATAS.includes(pj.hub) ? pj.hub : 'Saudara';
+    setBertindakAtas(hub);
+    setPengobatanKepada(PENGOBATAN_DARI_HUB[hub] || '-');
+    setNamaPj(pj.nama); setUmurPj(''); setNoKtpPj(''); setJkPj(JK_DARI_HUB[hub] || '');
+    // No. telp keluarga di Khanza biasanya sama dgn no. telp pasien.
+    setNoTelp(ada(p.no_tlp) ? p.no_tlp : '');
+    setAlamatPj(ada(pj.alamat) ? pj.alamat : (ada(p.alamat) ? p.alamat : ''));
   };
 
   React.useEffect(() => {
@@ -220,8 +255,23 @@ export const ModalPersetujuanUmum: React.FC<Props> = ({ noRawat, onClose }) => {
         setTtdLamaUrl(s.ttd_url || '');
         setFotoLamaUrl(s.foto_url || ''); setHapusFoto(false);
       } else {
-        isiDariPasien(d.prefill);
-        setNilai(d.prefill.agama && d.prefill.agama !== '-' ? d.prefill.agama : '');
+        // Belum ada surat: isi semua otomatis (kecuali Privasi).
+        const p: Prefill = d.prefill;
+        const pj = penanggung(p);
+        if (pasienDewasa(p) || !pj) isiDariPasien(p); else isiDariPj(p);
+        if (ada(p.tgl_registrasi)) setTanggal(p.tgl_registrasi);
+        setNilai(ada(p.agama) ? p.agama : '');
+        // Pelepasan informasi: keluarga/penanggung jawab yang tercatat.
+        const daftar: string[] = [];
+        const tambah = (nama?: string, hub?: string) => {
+          if (!ada(nama) || DIRI(hub || '')) return;
+          const t = `${nama!.trim()}${ada(hub) ? ` (${kapital(hub!)})` : ''}`;
+          if (nama!.trim().toUpperCase() === p.nm_pasien.trim().toUpperCase()) return;
+          if (!daftar.some((x) => x.toUpperCase().startsWith(nama!.trim().toUpperCase()))) daftar.push(t);
+        };
+        tambah(p.p_jawab, p.hubunganpj);
+        tambah(p.namakeluarga, p.keluarga);
+        setInfo([0, 1, 2].map((i) => daftar[i] || ''));
       }
     } catch (err) {
       Swal.fire({ icon: 'error', title: 'Gagal', text: err instanceof Error ? err.message : 'Gagal memuat data', confirmButtonColor: '#04C99E' });

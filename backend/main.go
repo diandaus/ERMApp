@@ -3576,6 +3576,7 @@ func main() {
 	// Modul Radiologi.tsx (worklist departemen radiologi)
 	r.GET("/api/radiologi/permintaan/:noorder", getPermintaanRadiologiDetail(db))
 	r.POST("/api/radiologi/hasil", saveHasilRadiologi(db))
+	r.PUT("/api/radiologi/hasil", updateHasilRadiologi(db))
 	r.POST("/api/radiologi/sampel/:noorder", setSampelRadiologi(db))
 	r.GET("/api/radiologi/cetak/:noorder", getCetakHasilRadiologi(db))
 
@@ -4403,9 +4404,15 @@ func main() {
 
 	// === Kamar Operasi (OK) — Jadwal Operasi ===
 	r.GET("/api/booking-operasi/list", getBookingOperasiList(db))
+	r.GET("/api/booking-operasi/paket-operasi", getPaketOperasiList(db))
+	r.GET("/api/booking-operasi/ruang-ok", getRuangOKList(db))
+	r.GET("/api/booking-operasi/pasien/*no_rawat", getBookingOperasiByNoRawat(db))
+	r.POST("/api/booking-operasi", createBookingOperasi(db))
+	r.PUT("/api/booking-operasi/update", updateBookingOperasi(db))
+	r.PUT("/api/booking-operasi/edit", editBookingOperasi(db))
+	r.DELETE("/api/booking-operasi", deleteBookingOperasi(db))
 	r.GET("/api/display/jadwal-operasi", getDisplayJadwalOperasi(db))
 	r.GET("/api/display/informasi", getDisplayInformasi(db))
-	r.PUT("/api/booking-operasi/update", updateBookingOperasi(db))
 
 	// === Dashboard ===
 	r.GET("/api/dashboard/stats", getDashboardStats(db))

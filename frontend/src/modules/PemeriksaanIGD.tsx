@@ -7,6 +7,7 @@ import { DiagnosaTab } from '../components/DiagnosaTab';
 import { ModalInputTriase } from '../components/ModalInputTriase';
 import { ModalInputAwalMedisIGD } from '../components/ModalInputAwalMedisIGD';
 import { ModalInputAwalKeperawatanIGD } from '../components/ModalInputAwalKeperawatanIGD';
+import { ModalPermintaanJadwalOperasi } from '../components/ModalPermintaanJadwalOperasi';
 import { SoapCpptFormIGD } from '../components/SoapCpptFormIGD';
 import { KartuKunjunganTerakhir } from '../components/KartuKunjunganTerakhir';
 import { ResepTab } from '../components/ResepTab';
@@ -18,6 +19,7 @@ import { renderAwalMedisRecord } from '../utils/awalMedisIgdDisplay';
 import { renderAwalKeperawatanRecord } from '../utils/awalKeperawatanIgdDisplay';
 import { renderSoapCpptTable } from '../utils/soapCpptIgdDisplay';
 import { useBreakpoint, useMediaQuery } from '../hooks/useBreakpoint';
+import { getCurrentUserNip } from '../utils/currentUser';
 import type { Patient as IGDPatient } from './IGDK';
 
 // PemeriksaanIGD.tsx — layar pemeriksaan pasien IGD, dibuka dari IGDK.tsx
@@ -71,23 +73,13 @@ type PemeriksaanIGDProps = {
 const InfoItem: React.FC<{
   label: string;
   value: string;
-  icon?: React.ReactNode;
   highlight?: boolean;
-  multiline?: boolean;
-}> = ({ label, value, icon, highlight, multiline }) => (
-  <div style={{ display: 'flex', gap: 10, alignItems: multiline ? 'flex-start' : 'center' }}>
-    {icon && (
-      <div style={{ color: '#6b7280', display: 'flex', alignItems: 'center', flexShrink: 0, marginTop: multiline ? 2 : 0 }}>
-        {icon}
-      </div>
-    )}
-    <div style={{ flex: 1, minWidth: 0 }}>
-      <div style={{ fontSize: 10, color: '#6b7280', marginBottom: 4, fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-        {label}
-      </div>
-      <div style={{ fontSize: 13, color: highlight ? '#1AB1E5' : '#111827', fontWeight: highlight ? 600 : 400, lineHeight: multiline ? 1.5 : 1.4, wordBreak: 'break-word' }}>
-        {value}
-      </div>
+  last?: boolean;
+}> = ({ label, value, highlight, last }) => (
+  <div style={{ padding: '7px 16px', borderBottom: last ? 'none' : '1px solid #f1f5f9' }}>
+    <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 2 }}>{label}</div>
+    <div style={{ fontSize: 12.5, color: highlight ? '#2E50B2' : '#111827', fontWeight: highlight ? 600 : 400, lineHeight: 1.4, wordBreak: 'break-word' }}>
+      {value}
     </div>
   </div>
 );
@@ -373,8 +365,10 @@ const useTriaseTte = (
       const { email, nama } = await getSignerEmail(nikPetugas, namaPetugas);
 
       const form = new FormData();
-      const filePrefix = jenis === 'primer' ? 'TriasePrimer' : 'TriaseSekunder';
-      form.append('file', new Blob([pdfBytes as BlobPart], { type: 'application/pdf' }), `${filePrefix}_${noRawat.replace(/\//g, '_')}.pdf`);
+      // Nama dokumen disamakan dgn SIMRS Khanza Desktop (tracking_dokumen_ttd):
+      // Triase_<no_rawat_underscore>.pdf (baik primer maupun sekunder).
+      const namaDokumen = `Triase_${noRawat.replace(/\//g, '_')}.pdf`;
+      form.append('file', new Blob([pdfBytes as BlobPart], { type: 'application/pdf' }), namaDokumen);
       form.append('email', email);
       form.append('isVisualSign', 'YES');
       form.append('lowerLeftX', String(signBox.lowerLeftX));
@@ -396,6 +390,14 @@ const useTriaseTte = (
       }
       const orderId = sendData?.response?.data?.orderId || sendData?.response?.orderId;
       if (!orderId) throw new Error('Peruri tidak mengembalikan orderId: ' + JSON.stringify(sendData.response));
+
+      // Catat ke tracking_dokumen_ttd (status "Belum") — best-effort, sinkron dgn Khanza Desktop & submenu Peruri.
+      try {
+        await fetch('/api/peruri/tracking/kirim', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ no_rawat: noRawat, nama_dokumen: namaDokumen, order_id: orderId, user_pengirim: getCurrentUserNip(), email_ttd: email }),
+        });
+      } catch { /* non-blocking */ }
 
       showProcessing(`Dokumen berhasil terkirim ke Peruri.<br/>Order ID: <b>${orderId}</b><br/><span style="font-size:12px;color:#6b7280;">Melanjutkan proses tanda tangan...</span>`);
       await new Promise((resolve) => window.setTimeout(resolve, 1200));
@@ -439,6 +441,22 @@ const useTriaseTte = (
         }
         throw err;
       }
+
+      try {
+        await fetch('/api/peruri/tracking/sukses', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ order_id: orderId }),
+        });
+      } catch { /* non-blocking */ }
+
+      // Simpan otomatis ke berkasrawat/pages/upload sbg Triase_<no_rawat>_signed.pdf
+      try {
+        await fetch('/api/peruri/download-document', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ orderId, no_rawat: noRawat, prefix: 'Triase_', simpan_saja: true }),
+        });
+      } catch { /* non-blocking, bisa diunduh manual */ }
+
       hideProcessing();
       setLastTteOrderId((prev) => ({ ...prev, [jenis]: orderId }));
 
@@ -491,9 +509,8 @@ const useTriaseTte = (
   };
 
   // handleDownloadDokumen — ambil dokumen yg SUDAH ditandatangani dari
-  // Peruri & auto-upload ke berkasrawat (prefix "TriasePrimer_"/
-  // "TriaseSekunder_" dikirim ke backend, lihat downloadPeruriDocument di
-  // peruri_handler.go — beda dari Radiologi yg hardcode "Radiologi_").
+  // Peruri & auto-upload ke berkasrawat (prefix "Triase_" sesuai Khanza Desktop
+  // & berkas_klaim_tte_handler.go → Triase_<no_rawat>_signed.pdf).
   const handleDownloadDokumen = async (jenis: 'primer' | 'sekunder') => {
     const orderId = lastTteOrderId[jenis];
     if (!orderId) {
@@ -503,7 +520,7 @@ const useTriaseTte = (
     setDownloadingJenis(jenis);
     showProcessing('Mengunduh dokumen dari Peruri, mohon tunggu...');
     try {
-      const filePrefix = jenis === 'primer' ? 'TriasePrimer_' : 'TriaseSekunder_';
+      const filePrefix = 'Triase_';
       const res = await fetch('/api/peruri/download-document', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ orderId, no_rawat: noRawat, prefix: filePrefix }),
@@ -675,7 +692,10 @@ const useAwalMedisTte = (
       const { email, nama } = await getSignerEmail(kdDokter, namaDokter);
 
       const form = new FormData();
-      form.append('file', new Blob([pdfBytes as BlobPart], { type: 'application/pdf' }), `AwalMedis_${noRawat.replace(/\//g, '_')}.pdf`);
+      // Nama dokumen disamakan dgn SIMRS Khanza Desktop (tracking_dokumen_ttd):
+      // Penilaian_IGD_<no_rawat_underscore>.pdf
+      const namaDokumen = `Penilaian_IGD_${noRawat.replace(/\//g, '_')}.pdf`;
+      form.append('file', new Blob([pdfBytes as BlobPart], { type: 'application/pdf' }), namaDokumen);
       form.append('email', email);
       form.append('isVisualSign', 'YES');
       form.append('lowerLeftX', String(signBox.lowerLeftX));
@@ -697,6 +717,14 @@ const useAwalMedisTte = (
       }
       const orderId = sendData?.response?.data?.orderId || sendData?.response?.orderId;
       if (!orderId) throw new Error('Peruri tidak mengembalikan orderId: ' + JSON.stringify(sendData.response));
+
+      // Catat ke tracking_dokumen_ttd (status "Belum") — best-effort, sinkron dgn Khanza Desktop & submenu Peruri.
+      try {
+        await fetch('/api/peruri/tracking/kirim', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ no_rawat: noRawat, nama_dokumen: namaDokumen, order_id: orderId, user_pengirim: getCurrentUserNip(), email_ttd: email }),
+        });
+      } catch { /* non-blocking */ }
 
       showProcessing(`Dokumen berhasil terkirim ke Peruri.<br/>Order ID: <b>${orderId}</b><br/><span style="font-size:12px;color:#6b7280;">Melanjutkan proses tanda tangan...</span>`);
       await new Promise((resolve) => window.setTimeout(resolve, 1200));
@@ -740,6 +768,22 @@ const useAwalMedisTte = (
         }
         throw err;
       }
+
+      try {
+        await fetch('/api/peruri/tracking/sukses', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ order_id: orderId }),
+        });
+      } catch { /* non-blocking */ }
+
+      // Simpan otomatis ke berkasrawat/pages/upload sbg Awal_Medis_IGD_<no_rawat>_signed.pdf
+      try {
+        await fetch('/api/peruri/download-document', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ orderId, no_rawat: noRawat, prefix: 'Awal_Medis_IGD_', simpan_saja: true }),
+        });
+      } catch { /* non-blocking, bisa diunduh manual */ }
+
       hideProcessing();
       setLastTteOrderId((prev) => ({ ...prev, [idx]: orderId }));
 
@@ -791,8 +835,8 @@ const useAwalMedisTte = (
   };
 
   // handleDownloadDokumen — ambil dokumen yg SUDAH ditandatangani dari
-  // Peruri & auto-upload ke berkasrawat (prefix "AwalMedis_" dikirim ke
-  // backend, lihat downloadPeruriDocument di peruri_handler.go).
+  // Peruri & auto-upload ke berkasrawat (prefix "Awal_Medis_IGD_" sesuai Khanza
+  // Desktop & berkas_klaim_tte_handler.go → Awal_Medis_IGD_<no_rawat>_signed.pdf).
   const handleDownloadDokumen = async (idx: number) => {
     const orderId = lastTteOrderId[idx];
     if (!orderId) {
@@ -804,7 +848,7 @@ const useAwalMedisTte = (
     try {
       const res = await fetch('/api/peruri/download-document', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orderId, no_rawat: noRawat, prefix: 'AwalMedis_' }),
+        body: JSON.stringify({ orderId, no_rawat: noRawat, prefix: 'Awal_Medis_IGD_' }),
       });
       const resData = await res.json();
       if (!res.ok) throw new Error(resData.error || 'Gagal mengunduh dokumen');
@@ -829,7 +873,7 @@ const useAwalMedisTte = (
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `TTE_AwalMedis_${noRawat.replace(/\//g, '_')}.pdf`;
+      a.download = `TTE_Penilaian_IGD_${noRawat.replace(/\//g, '_')}.pdf`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -1199,6 +1243,7 @@ export const PemeriksaanIGDView: React.FC<PemeriksaanIGDProps> = ({ patient, onB
   const [awalMedisRefreshKey, setAwalMedisRefreshKey] = React.useState(0);
   const [showInputAwalKeperawatan, setShowInputAwalKeperawatan] = React.useState(false);
   const [awalKeperawatanRefreshKey, setAwalKeperawatanRefreshKey] = React.useState(0);
+  const [showJadwalOperasi, setShowJadwalOperasi] = React.useState(false);
   const [soapCpptRefreshKey, setSoapCpptRefreshKey] = React.useState(0);
   // Dinaikkan tiap kali user klik "Lanjutkan Input Resep" di dialog sukses
   // simpan SOAP/CPPT — dipakai ResepTab utk auto-buka modal + pindah tab.
@@ -1260,124 +1305,86 @@ export const PemeriksaanIGDView: React.FC<PemeriksaanIGDProps> = ({ patient, onB
 
       {/* Sidebar — permanen di >=1366px, drawer di bawah itu */}
       <aside style={{
-        width: 280, background: '#ffffff', borderRight: '1px solid #e5e7eb',
+        width: 272, background: '#ffffff', borderRight: '1px solid #e5e7eb',
         display: 'flex', flexDirection: 'column', flexShrink: 0, overflow: 'auto', overscrollBehavior: 'none',
         ...(isPermanentSidebar
           ? { position: 'sticky' as const, top: 0, height: '100vh' }
           : {
               position: 'fixed' as const,
               top: 0, left: 0, height: '100vh', zIndex: 95,
-              boxShadow: '2px 0 16px rgba(0,0,0,0.2)',
+              boxShadow: '2px 0 16px rgba(15,23,42,0.18)',
               transform: showPatientInfo ? 'translateX(0)' : 'translateX(-100%)',
               transition: 'transform 0.25s ease'
             })
       }}>
-        {/* Header */}
-        <div style={{ padding: '20px 16px', background: 'linear-gradient(135deg, #1AB1E5 0%, #0891B2 100%)', display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#fff', letterSpacing: '0.3px' }}>Informasi Pasien</h3>
-            <div style={{ fontSize: 10, color: '#0891B2', background: '#fff', padding: '4px 10px', borderRadius: 12, fontWeight: 600, boxShadow: '0 2px 4px rgba(0,0,0,0.1)' }}>
+        {/* Banner Pasien — flat cyan (#00B3EB) dengan badge jaminan hijau (#358F2D) */}
+        <div style={{ padding: '14px 16px', background: '#00B3EB', borderBottom: '1px solid #009fd1' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            <span style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.92)', fontWeight: 500 }}>
+              RM {patient.no_rkm_medis}
+            </span>
+            <span style={{ fontSize: 10.5, color: '#ffffff', background: '#358F2D', padding: '2px 7px', borderRadius: 0, fontWeight: 600, whiteSpace: 'nowrap' }}>
               {patient.png_jawab || 'UMUM'}
-            </div>
+            </span>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div style={{ width: 56, height: 56, background: 'rgba(255,255,255,0.2)', backdropFilter: 'blur(10px)', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px solid rgba(255,255,255,0.3)', flexShrink: 0 }}>
-              <svg width="32" height="32" viewBox="0 0 24 24" fill="none">
-                <path d="M12 12C14.7614 12 17 9.76142 17 7C17 4.23858 14.7614 2 12 2C9.23858 2 7 4.23858 7 7C7 9.76142 9.23858 12 12 12Z" fill="white" />
-                <path d="M12 14C6.47715 14 2 17.134 2 21C2 21.5523 2.44772 22 3 22H21C21.5523 22 22 21.5523 22 21C22 17.134 17.5228 14 12 14Z" fill="white" />
-              </svg>
-            </div>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 15, fontWeight: 700, color: '#fff', marginBottom: 4, whiteSpace: 'normal', wordBreak: 'break-word' }}>{patient.nm_pasien}</div>
-              <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.9)', fontWeight: 500 }}>{patient.no_rkm_medis}</div>
-            </div>
+          <div style={{ fontSize: 15, fontWeight: 700, color: '#ffffff', marginTop: 6, lineHeight: 1.3, whiteSpace: 'normal', wordBreak: 'break-word' }}>
+            {patient.nm_pasien}
+          </div>
+          <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.9)', marginTop: 3 }}>
+            {patient.jk === 'L' ? 'Laki-laki' : patient.jk === 'P' ? 'Perempuan' : patient.jk || '-'}
+            {patient.umur ? ` · ${patient.umur}` : ''}
           </div>
         </div>
 
-        {/* Cards */}
-        <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 16, background: '#f9fafb' }}>
-
-          {/* Identitas */}
-          <div style={{ background: '#fff', borderRadius: 12, padding: 16, boxShadow: '0 1px 3px rgba(0,0,0,0.05)', border: '1px solid #e5e7eb' }}>
-            <div style={{ display: 'grid', gap: 12 }}>
-              <InfoItem
-                label="Jenis Kelamin"
-                value={`${patient.jk === 'L' ? 'Laki-laki' : patient.jk === 'P' ? 'Perempuan' : patient.jk || '-'}${patient.umur ? ` (${patient.umur})` : ''}`}
-                icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 2v20M2 12h20" /></svg>} />
-              <InfoItem label="Alamat Penanggung Jawab" value={patient.almt_pj || '-'}
-                icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" /></svg>}
-                multiline />
-              {patient.no_tlp && (
-                <InfoItem label="No. Telepon" value={patient.no_tlp}
-                  icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z" /></svg>} />
-              )}
-            </div>
+        {/* Informasi Kunjungan & Pasien — flat edge-to-edge dengan pembatas garis tipis */}
+        <div style={{ flex: 1 }}>
+          <div style={{ padding: '6px 16px', background: '#F5F6FA', borderBottom: '1px solid #e5e7eb', fontSize: 11.5, fontWeight: 600, color: '#2E50B2' }}>
+            Kunjungan IGD
           </div>
+          <InfoItem label="No. Rawat" value={patient.no_rawat} highlight />
+          <InfoItem label="Masuk IGD" value={`${formatTgl(patient.tgl_registrasi)}${patient.jam_reg ? ` · ${patient.jam_reg}` : ''}`} />
+          <InfoItem label="Dokter" value={patient.nm_dokter || '-'} />
+          <InfoItem label="Status" value={patient.stts || '-'} last />
 
-          {/* Kunjungan IGD */}
-          <div style={{ background: '#fff', borderRadius: 12, padding: 16, boxShadow: '0 1px 3px rgba(0,0,0,0.05)', border: '1px solid #e5e7eb' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
-              <div style={{ width: 32, height: 32, background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5"><path d="M22 12h-4l-3 9L9 3l-3 9H2" /></svg>
-              </div>
-              <h4 style={{ margin: 0, fontSize: 13, fontWeight: 700, color: '#111827' }}>Kunjungan IGD</h4>
-            </div>
-            <div style={{ display: 'grid', gap: 12 }}>
-              <InfoItem label="No. Rawat" value={patient.no_rawat}
-                icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 7h16M4 12h16M4 17h16" /></svg>}
-                highlight />
-              <InfoItem label="Tanggal & Jam Masuk" value={`${formatTgl(patient.tgl_registrasi)}${patient.jam_reg ? ` • ${patient.jam_reg}` : ''}`}
-                icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>} />
-              <InfoItem label="Dokter" value={patient.nm_dokter || '-'}
-                icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>} />
-              <InfoItem label="Cara Bayar" value={patient.png_jawab || '-'}
-                icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="1" y="4" width="22" height="16" rx="2" /><line x1="1" y1="10" x2="23" y2="10" /></svg>} />
-              <InfoItem label="Status" value={patient.stts || '-'}
-                icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 12l2 2 4-4m6 2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z" /></svg>} />
-            </div>
+          <div style={{ padding: '6px 16px', background: '#F5F6FA', borderTop: '1px solid #e5e7eb', borderBottom: '1px solid #e5e7eb', fontSize: 11.5, fontWeight: 600, color: '#2E50B2' }}>
+            Data Pasien
           </div>
+          <InfoItem label="Cara Bayar" value={patient.png_jawab || '-'} />
+          <InfoItem label="Alamat Penanggung Jawab" value={patient.almt_pj || '-'} last={!patient.no_tlp} />
+          {patient.no_tlp && <InfoItem label="No. Telepon" value={patient.no_tlp} last />}
         </div>
 
-        {/* Footer aksi — SENGAJA di luar div "Cards" di atas & dikasih
-            marginTop:'auto', supaya nempel di ujung bawah aside (100vh)
-            PERSIS spt footer sungguhan — ruang kosong ("putih") antara
-            card Kunjungan IGD & footer ini tetap ada sbg jarak fleksibel
-            (mengecil sendiri kalau card di atas makin panjang), TIDAK
-            hilang dipakai footer spt versi sebelumnya (footer dulu taruh
-            di dalam div Cards, jadi langsung nempel bawah Kunjungan IGD).
-            3 tombol, gaya PERSIS "Input Triase" (solid #1AB1E5, radius 0,
-            lebar ikut panjang teks — bukan full-width), belum interaktif
-            (onClick dikomen dulu, blm ada modal/form siap pakai). */}
-        <div style={{ marginTop: 'auto', padding: 16, paddingTop: 0, display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-start' }}>
+        {/* Menu Aksi Lanjutan — docked di bagian bawah sidebar */}
+        <div style={{ marginTop: 'auto', padding: '10px 12px', borderTop: '1px solid #e5e7eb', background: '#F5F6FA', display: 'flex', flexDirection: 'column', gap: 6 }}>
           <button
             type="button"
             // onClick={() => Swal.fire({ icon: 'info', title: 'Segera Hadir', text: 'Fitur Transfer Antar Ruang sedang dikembangkan dan akan segera hadir.' })}
-            style={{ padding: '8px 16px', borderRadius: 0, border: 'none', background: '#1AB1E5', color: '#fff', cursor: 'pointer', fontSize: 13, fontWeight: 500, display: 'flex', alignItems: 'center', gap: 6 }}
-            onMouseOver={(e) => { e.currentTarget.style.background = '#0891B2'; }}
-            onMouseOut={(e) => { e.currentTarget.style.background = '#1AB1E5'; }}
+            style={{ width: '100%', padding: '8px 12px', borderRadius: 0, border: '1px solid #d1d5db', background: '#ffffff', color: '#1f2937', cursor: 'pointer', fontSize: 12.5, fontWeight: 500, display: 'flex', alignItems: 'center', justifyContent: 'space-between', textAlign: 'left' }}
+            onMouseOver={(e) => { e.currentTarget.style.background = '#F0F4FF'; e.currentTarget.style.borderColor = '#2E50B2'; e.currentTarget.style.color = '#2E50B2'; }}
+            onMouseOut={(e) => { e.currentTarget.style.background = '#ffffff'; e.currentTarget.style.borderColor = '#d1d5db'; e.currentTarget.style.color = '#1f2937'; }}
           >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6" /></svg>
-            Transfer Antar Ruang
+            <span>Transfer Antar Ruang</span>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6" /></svg>
           </button>
           <button
             type="button"
-            // onClick={() => Swal.fire({ icon: 'info', title: 'Segera Hadir', text: 'Fitur Jadwal Operasi sedang dikembangkan dan akan segera hadir.' })}
-            style={{ padding: '8px 16px', borderRadius: 0, border: 'none', background: '#1AB1E5', color: '#fff', cursor: 'pointer', fontSize: 13, fontWeight: 500, display: 'flex', alignItems: 'center', gap: 6 }}
-            onMouseOver={(e) => { e.currentTarget.style.background = '#0891B2'; }}
-            onMouseOut={(e) => { e.currentTarget.style.background = '#1AB1E5'; }}
+            onClick={() => setShowJadwalOperasi(true)}
+            style={{ width: '100%', padding: '8px 12px', borderRadius: 0, border: '1px solid #d1d5db', background: '#ffffff', color: '#1f2937', cursor: 'pointer', fontSize: 12.5, fontWeight: 500, display: 'flex', alignItems: 'center', justifyContent: 'space-between', textAlign: 'left' }}
+            onMouseOver={(e) => { e.currentTarget.style.background = '#F0F4FF'; e.currentTarget.style.borderColor = '#2E50B2'; e.currentTarget.style.color = '#2E50B2'; }}
+            onMouseOut={(e) => { e.currentTarget.style.background = '#ffffff'; e.currentTarget.style.borderColor = '#d1d5db'; e.currentTarget.style.color = '#1f2937'; }}
           >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></svg>
-            Jadwal Operasi
+            <span>Jadwal Operasi</span>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6" /></svg>
           </button>
           <button
             type="button"
             // onClick={() => Swal.fire({ icon: 'info', title: 'Segera Hadir', text: 'Fitur Permintaan Kamar Inap sedang dikembangkan dan akan segera hadir.' })}
-            style={{ padding: '8px 16px', borderRadius: 0, border: 'none', background: '#1AB1E5', color: '#fff', cursor: 'pointer', fontSize: 13, fontWeight: 500, display: 'flex', alignItems: 'center', gap: 6 }}
-            onMouseOver={(e) => { e.currentTarget.style.background = '#0891B2'; }}
-            onMouseOut={(e) => { e.currentTarget.style.background = '#1AB1E5'; }}
+            style={{ width: '100%', padding: '8px 12px', borderRadius: 0, border: '1px solid #d1d5db', background: '#ffffff', color: '#1f2937', cursor: 'pointer', fontSize: 12.5, fontWeight: 500, display: 'flex', alignItems: 'center', justifyContent: 'space-between', textAlign: 'left' }}
+            onMouseOver={(e) => { e.currentTarget.style.background = '#F0F4FF'; e.currentTarget.style.borderColor = '#2E50B2'; e.currentTarget.style.color = '#2E50B2'; }}
+            onMouseOut={(e) => { e.currentTarget.style.background = '#ffffff'; e.currentTarget.style.borderColor = '#d1d5db'; e.currentTarget.style.color = '#1f2937'; }}
           >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12l9-9 9 9M5 10v10a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V10" /></svg>
-            Permintaan Kamar Inap
+            <span>Permintaan Kamar Inap</span>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6" /></svg>
           </button>
         </div>
       </aside>
@@ -1608,6 +1615,12 @@ export const PemeriksaanIGDView: React.FC<PemeriksaanIGDProps> = ({ patient, onB
         patient={patient}
         user={user}
         onSuccess={() => setAwalKeperawatanRefreshKey((k) => k + 1)}
+      />
+
+      <ModalPermintaanJadwalOperasi
+        isOpen={showJadwalOperasi}
+        onClose={() => setShowJadwalOperasi(false)}
+        patient={patient}
       />
 
       {showRiwayatModal && (

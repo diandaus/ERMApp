@@ -44,13 +44,16 @@ type peruriSelesaiRow struct {
 	NmDokterReg string `json:"nm_dokter_reg"`
 }
 
-// jenisDokumenSQL — HARUS sinkron dgn awalan nama dokumen di frontend:
-// Ringkasan_Perawatan_ (peruriTteRingkasan.ts), Hasil_Lab_
-// (ModalHasilLabPK.tsx), Radiologi_ (ModalHasilRadiologi.tsx), USG_
-// (ModalInputUSG.tsx).
+// jenisDokumenSQL — HARUS sinkron dgn awalan nama dokumen di frontend &
+// SIMRS Khanza Desktop: Ringkasan_Perawatan_ / RiwayatPerawatan_
+// (peruriTteRingkasan.ts), Triase_ (Triase IGD), Penilaian_IGD_ (Awal Medis
+// IGD), Hasil_Lab_ (ModalHasilLabPK.tsx), Radiologi_ (ModalHasilRadiologi.tsx),
+// USG_ (ModalInputUSG.tsx).
 const jenisDokumenSQL = `CASE
 	WHEN t.nama_dokumen LIKE 'Ringkasan\_Perawatan\_%' THEN 'Ringkasan Perawatan'
 	WHEN t.nama_dokumen LIKE 'RiwayatPerawatan\_%' THEN 'Ringkasan Perawatan'
+	WHEN t.nama_dokumen LIKE 'Triase\_%' THEN 'Triase IGD'
+	WHEN t.nama_dokumen LIKE 'Penilaian\_IGD\_%' OR t.nama_dokumen LIKE 'Penilaian\_Awal\_Medis\_%' OR t.nama_dokumen LIKE 'AwalMedis\_%' OR t.nama_dokumen LIKE 'Awal\_Medis\_IGD\_%' THEN 'Awal Medis IGD'
 	WHEN t.nama_dokumen LIKE 'Hasil\_Lab\_%' THEN 'Hasil Lab'
 	WHEN t.nama_dokumen LIKE 'Radiologi\_%' THEN 'Hasil Radiologi'
 	WHEN t.nama_dokumen LIKE 'USG\_%' THEN 'Hasil USG'

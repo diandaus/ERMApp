@@ -3,12 +3,12 @@ import 'package:flutter/material.dart';
 import '../services/api_client.dart';
 import '../services/billing_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/modal_input_kit.dart';
 
 const _kLine = Color(0xFFE6E8E8);
 const _kHead = Color(0xFF5F6665);
 const _kGreen = Color(0xFF04C99E);
 const _kRed = Color(0xFFDC2626);
-const _kField = Color(0xFFCFD1D1);
 
 /// BillingTab — rincian billing kunjungan, padanan PreviewBilling.tsx
 /// (web) / billing Khanza: GET /api/billing-preview. Baris 0-5 (identitas
@@ -71,12 +71,18 @@ class _BillingTabState extends State<BillingTab> {
       ];
 
   Future<void> _bukaPotongan() async {
-    final berubah = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => _PotonganDialog(noRawat: widget.noRawat, potongan: _potongan, items: _itemBerbiaya),
+    var berubah = false;
+    await showModalInput<void>(
+      context,
+      label: 'Potongan Biaya',
+      builder: (_) => _PotonganPanel(
+        noRawat: widget.noRawat,
+        potongan: _potongan,
+        items: _itemBerbiaya,
+        onChanged: () => berubah = true,
+      ),
     );
-    if (berubah == true) await _load();
+    if (berubah && mounted) await _load();
   }
 
   Widget _card(String title, Widget child, {Widget? action}) => Container(
@@ -223,25 +229,26 @@ String formatAngka(num v) {
 
 String blankAngka(num v) => v == 0 ? '' : formatAngka(v);
 
-/// Dialog Potongan Biaya: daftar potongan yg ada (hapus) + form tambah.
-/// "Gratiskan" pada item mengisi keterangan & besar = total item itu
-/// (mis. konsultasi jadi Rp 0 di total akhir). Balikin true kalau berubah.
-class _PotonganDialog extends StatefulWidget {
+/// Modal Potongan Biaya bergaya modal Input Tindakan (showModalInput:
+/// tengah horizontal lebar 64%, tinggi penuh di bawah status bar, siku
+/// radius 0, header 60px dgn X + judul + blok Simpan tosca di kanan atas).
+class _PotonganPanel extends StatefulWidget {
   final String noRawat;
   final List<Map<String, dynamic>> potongan;
   final List<Map<String, dynamic>> items;
-  const _PotonganDialog({required this.noRawat, required this.potongan, required this.items});
+  final VoidCallback onChanged;
+  const _PotonganPanel({required this.noRawat, required this.potongan, required this.items, required this.onChanged});
 
   @override
-  State<_PotonganDialog> createState() => _PotonganDialogState();
+  State<_PotonganPanel> createState() => _PotonganPanelState();
 }
 
-class _PotonganDialogState extends State<_PotonganDialog> {
+class _PotonganPanelState extends State<_PotonganPanel> {
   final _nama = TextEditingController();
   final _besar = TextEditingController();
   late List<Map<String, dynamic>> _potongan = List.of(widget.potongan);
+  int? _selectedItemIndex;
   bool _saving = false;
-  bool _berubah = false;
   String? _error;
 
   @override
@@ -251,16 +258,8 @@ class _PotonganDialogState extends State<_PotonganDialog> {
     super.dispose();
   }
 
-  InputDecoration _deco(String hint, {String? prefix}) => InputDecoration(
-        hintText: hint,
-        prefixText: prefix,
-        hintStyle: const TextStyle(fontSize: 14, color: Color(0xFF9CA3AF)),
-        isDense: true,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(6), borderSide: const BorderSide(color: _kField)),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(6), borderSide: const BorderSide(color: _kField)),
-        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(6), borderSide: const BorderSide(color: _kGreen, width: 1.5)),
-      );
+  double get _besarValue => double.tryParse(_besar.text.replaceAll(RegExp(r'[^\d]'), '')) ?? 0;
+  bool get _bisaSimpan => !_saving && _nama.text.trim().isNotEmpty && _besarValue > 0;
 
   Future<void> _reload() async {
     try {
@@ -272,7 +271,7 @@ class _PotonganDialogState extends State<_PotonganDialog> {
 
   Future<void> _simpan() async {
     final nama = _nama.text.trim();
-    final besar = double.tryParse(_besar.text.replaceAll(RegExp(r'[^\d]'), '')) ?? 0;
+    final besar = _besarValue;
     if (nama.isEmpty || besar <= 0) {
       setState(() => _error = 'Isi keterangan dan besar potongan (lebih dari 0)');
       return;
@@ -283,9 +282,10 @@ class _PotonganDialogState extends State<_PotonganDialog> {
     });
     try {
       await BillingService.savePotongan(noRawat: widget.noRawat, nama: nama, besar: besar);
-      _berubah = true;
+      widget.onChanged();
       _nama.clear();
       _besar.clear();
+      _selectedItemIndex = null;
       await _reload();
     } catch (e) {
       if (mounted) setState(() => _error = e is ApiException ? e.message : 'Gagal menyimpan potongan');
@@ -295,79 +295,130 @@ class _PotonganDialogState extends State<_PotonganDialog> {
   }
 
   Future<void> _hapus(String nama) async {
+    setState(() => _error = null);
     try {
       await BillingService.deletePotongan(noRawat: widget.noRawat, nama: nama);
-      _berubah = true;
+      widget.onChanged();
       await _reload();
     } catch (e) {
       if (mounted) setState(() => _error = e is ApiException ? e.message : 'Gagal menghapus potongan');
     }
   }
 
-  void _gratiskan(Map<String, dynamic> it) {
+  void _gratiskan(int index, Map<String, dynamic> it) {
     final nm = '${it['nm_perawatan'] ?? ''}'.trim();
     final ket = 'Gratis $nm';
-    _nama.text = ket.length > 60 ? ket.substring(0, 60) : ket;
-    _besar.text = ((it['totalbiaya'] as num?) ?? 0).round().toString();
-    setState(() => _error = null);
+    setState(() {
+      if (_selectedItemIndex == index) {
+        _selectedItemIndex = null;
+        _nama.clear();
+        _besar.clear();
+      } else {
+        _selectedItemIndex = index;
+        _nama.text = ket.length > 60 ? ket.substring(0, 60) : ket;
+        _besar.text = ((it['totalbiaya'] as num?) ?? 0).round().toString();
+      }
+      _error = null;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Potongan Biaya'),
-      content: SizedBox(
-        width: 560,
-        child: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            if (_potongan.isNotEmpty) ...[
-              const Text('Potongan saat ini', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: kText)),
-              const SizedBox(height: 6),
-              for (final p in _potongan)
-                Container(
-                  decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: _kLine))),
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Row(children: [
-                    Expanded(child: Text('${p['nama'] ?? ''}', style: const TextStyle(fontSize: 15))),
-                    Text('-${formatAngka((p['besar'] as num?) ?? 0)}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: _kRed)),
-                    IconButton(
-                      tooltip: 'Hapus potongan',
-                      onPressed: () => _hapus('${p['nama'] ?? ''}'),
-                      icon: const Icon(Icons.delete_outline, size: 20, color: _kRed),
-                    ),
-                  ]),
-                ),
-              const SizedBox(height: 16),
-            ],
-            if (widget.items.isNotEmpty) ...[
-              const Text('Gratiskan item', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: kText)),
-              const SizedBox(height: 6),
-              Wrap(spacing: 8, runSpacing: 8, children: [
-                for (final it in widget.items)
-                  ActionChip(
-                    label: Text('${'${it['nm_perawatan'] ?? ''}'.trim()} · ${formatAngka((it['totalbiaya'] as num?) ?? 0)}', style: const TextStyle(fontSize: 13)),
-                    backgroundColor: Colors.white,
-                    side: const BorderSide(color: _kField),
-                    onPressed: () => _gratiskan(it),
-                  ),
-              ]),
-              const SizedBox(height: 16),
-            ],
-            const Text('Tambah potongan', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: kText)),
-            const SizedBox(height: 6),
-            TextField(controller: _nama, maxLength: 60, decoration: _deco('Keterangan, mis. Diskon konsultasi'), style: const TextStyle(fontSize: 15)),
-            const SizedBox(height: 4),
-            TextField(controller: _besar, keyboardType: TextInputType.number, decoration: _deco('Besar potongan', prefix: 'Rp '), style: const TextStyle(fontSize: 15)),
-            if (_error != null) ...[
-              const SizedBox(height: 10),
-              Text(_error!, style: const TextStyle(fontSize: 13, color: _kRed)),
-            ],
-          ]),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ModalInputHeader(
+          title: 'Potongan Biaya',
+          canSave: _bisaSimpan,
+          saving: _saving,
+          onSave: _simpan,
         ),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(_berubah), child: const Text('Tutup')),
-        ElevatedButton(onPressed: _saving ? null : _simpan, child: Text(_saving ? 'Menyimpan...' : 'Simpan Potongan')),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.all(20),
+            children: [
+              if (widget.items.isNotEmpty) ...[
+                const KitLabel('Gratiskan Item'),
+                Container(
+                  constraints: const BoxConstraints(maxHeight: 240),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    border: Border.all(color: kKitField),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: ListView.separated(
+                    padding: EdgeInsets.zero,
+                    shrinkWrap: true,
+                    itemCount: widget.items.length,
+                    separatorBuilder: (_, __) => const Divider(height: 1, color: kKitBorder),
+                    itemBuilder: (_, i) {
+                      final it = widget.items[i];
+                      final nama = '${it['nm_perawatan'] ?? ''}'.trim();
+                      final total = (it['totalbiaya'] as num?) ?? 0;
+                      return KitOptionRow(
+                        title: nama,
+                        code: '',
+                        selected: _selectedItemIndex == i,
+                        onTap: () => _gratiskan(i, it),
+                        trailing: Text('Rp ${formatAngka(total)}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: kText)),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
+              const KitLabel('Keterangan Potongan', required: true),
+              TextField(
+                controller: _nama,
+                maxLength: 60,
+                onChanged: (_) => setState(() {
+                  _selectedItemIndex = null;
+                  _error = null;
+                }),
+                decoration: kitDeco(hint: 'Keterangan, mis. Diskon konsultasi').copyWith(counterText: ''),
+                style: const TextStyle(fontSize: 15, color: kText),
+              ),
+              const SizedBox(height: 14),
+              const KitLabel('Besar Potongan', required: true),
+              TextField(
+                controller: _besar,
+                keyboardType: TextInputType.number,
+                onChanged: (_) => setState(() {
+                  _selectedItemIndex = null;
+                  _error = null;
+                }),
+                decoration: kitDeco(hint: '0').copyWith(
+                  prefixText: 'Rp ',
+                  prefixStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: kText),
+                ),
+                style: const TextStyle(fontSize: 15, color: kText),
+              ),
+              const SizedBox(height: 18),
+              KitLabel('Potongan Saat Ini${_potongan.isEmpty ? '' : ' (${_potongan.length})'}'),
+              KitSelectedTable(
+                headers: const ['Keterangan', 'Potongan'],
+                widths: const [null, 150],
+                rows: [
+                  for (final p in _potongan)
+                    [
+                      Text('${p['nama'] ?? ''}', style: kitCellStyle, maxLines: 2, overflow: TextOverflow.ellipsis),
+                      Text(
+                        '-Rp ${formatAngka((p['besar'] as num?) ?? 0)}',
+                        textAlign: TextAlign.right,
+                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: kKitRed),
+                      ),
+                    ],
+                ],
+                onRemove: [
+                  for (final p in _potongan) () => _hapus('${p['nama'] ?? ''}'),
+                ],
+                emptyText: 'Belum ada potongan biaya',
+              ),
+            ],
+          ),
+        ),
+        if (_error != null) KitErrorBox(_error!),
       ],
     );
   }

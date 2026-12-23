@@ -209,3 +209,292 @@ func updateBookingOperasi(db *sql.DB) gin.HandlerFunc {
 		c.JSON(http.StatusOK, gin.H{"message": "Jadwal operasi berhasil diperbarui"})
 	}
 }
+
+type PaketOperasiOption struct {
+	KodePaket   string `json:"kode_paket"`
+	NmPerawatan string `json:"nm_perawatan"`
+	Kategori    string `json:"kategori"`
+	Kelas       string `json:"kelas"`
+}
+
+// GET /api/booking-operasi/paket-operasi?search=
+func getPaketOperasiList(db *sql.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		search := strings.TrimSpace(c.Query("search"))
+		query := `
+			SELECT kode_paket, COALESCE(nm_perawatan, ''), COALESCE(kategori, ''), COALESCE(kelas, '')
+			FROM paket_operasi
+			WHERE status = '1'
+		`
+		args := []interface{}{}
+		if search != "" {
+			query += ` AND (kode_paket LIKE ? OR nm_perawatan LIKE ? OR kategori LIKE ?)`
+			like := "%" + search + "%"
+			args = append(args, like, like, like)
+		}
+		query += ` ORDER BY nm_perawatan ASC LIMIT 100`
+
+		rows, err := db.Query(query, args...)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		defer rows.Close()
+
+		list := []PaketOperasiOption{}
+		for rows.Next() {
+			var p PaketOperasiOption
+			if rows.Scan(&p.KodePaket, &p.NmPerawatan, &p.Kategori, &p.Kelas) == nil {
+				list = append(list, p)
+			}
+		}
+		c.JSON(http.StatusOK, list)
+	}
+}
+
+type RuangOKOption struct {
+	KdRuangOK string `json:"kd_ruang_ok"`
+	NmRuangOK string `json:"nm_ruang_ok"`
+}
+
+// GET /api/booking-operasi/ruang-ok
+func getRuangOKList(db *sql.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		rows, err := db.Query(`SELECT kd_ruang_ok, COALESCE(nm_ruang_ok, '') FROM ruang_ok ORDER BY kd_ruang_ok ASC`)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		defer rows.Close()
+
+		list := []RuangOKOption{}
+		for rows.Next() {
+			var r RuangOKOption
+			if rows.Scan(&r.KdRuangOK, &r.NmRuangOK) == nil {
+				list = append(list, r)
+			}
+		}
+		c.JSON(http.StatusOK, list)
+	}
+}
+
+type BookingOperasiPasienItem struct {
+	NoRawat     string `json:"no_rawat"`
+	KodePaket   string `json:"kode_paket"`
+	NmPerawatan string `json:"nm_perawatan"`
+	Tanggal     string `json:"tanggal"`
+	JamMulai    string `json:"jam_mulai"`
+	JamSelesai  string `json:"jam_selesai"`
+	Status      string `json:"status"`
+	KdDokter    string `json:"kd_dokter"`
+	NmDokter    string `json:"nm_dokter"`
+	KdRuangOK   string `json:"kd_ruang_ok"`
+	NmRuangOK   string `json:"nm_ruang_ok"`
+}
+
+// GET /api/booking-operasi/pasien/*no_rawat — daftar permintaan jadwal operasi
+// milik kunjungan tertentu (dipakai ModalPermintaanJadwalOperasi di IGD).
+func getBookingOperasiByNoRawat(db *sql.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		noRawat := strings.TrimPrefix(strings.TrimSpace(c.Param("no_rawat")), "/")
+		if noRawat == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "no_rawat wajib diisi"})
+			return
+		}
+
+		rows, err := db.Query(`
+			SELECT
+				bo.no_rawat,
+				bo.kode_paket,
+				COALESCE(po.nm_perawatan, ''),
+				DATE_FORMAT(bo.tanggal, '%Y-%m-%d'),
+				COALESCE(bo.jam_mulai, ''),
+				COALESCE(bo.jam_selesai, ''),
+				COALESCE(bo.status, 'Menunggu'),
+				COALESCE(bo.kd_dokter, ''),
+				COALESCE(d.nm_dokter, ''),
+				COALESCE(bo.kd_ruang_ok, '-'),
+				COALESCE(ok.nm_ruang_ok, '-')
+			FROM booking_operasi bo
+			LEFT JOIN paket_operasi po ON po.kode_paket = bo.kode_paket
+			LEFT JOIN dokter d ON d.kd_dokter = bo.kd_dokter
+			LEFT JOIN ruang_ok ok ON ok.kd_ruang_ok = bo.kd_ruang_ok
+			WHERE bo.no_rawat = ?
+			ORDER BY bo.tanggal DESC, bo.jam_mulai DESC
+		`, noRawat)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		defer rows.Close()
+
+		list := []BookingOperasiPasienItem{}
+		for rows.Next() {
+			var it BookingOperasiPasienItem
+			if rows.Scan(
+				&it.NoRawat, &it.KodePaket, &it.NmPerawatan, &it.Tanggal,
+				&it.JamMulai, &it.JamSelesai, &it.Status,
+				&it.KdDokter, &it.NmDokter, &it.KdRuangOK, &it.NmRuangOK,
+			) == nil {
+				list = append(list, it)
+			}
+		}
+		c.JSON(http.StatusOK, list)
+	}
+}
+
+func normalizeTimeSec(t string) string {
+	s := strings.TrimSpace(t)
+	if len(s) == 5 {
+		return s + ":00"
+	}
+	return s
+}
+
+type CreateBookingOperasiPayload struct {
+	NoRawat    string `json:"no_rawat" binding:"required"`
+	KodePaket  string `json:"kode_paket" binding:"required"`
+	Tanggal    string `json:"tanggal" binding:"required"`
+	JamMulai   string `json:"jam_mulai" binding:"required"`
+	JamSelesai string `json:"jam_selesai"`
+	Status     string `json:"status"`
+	KdDokter   string `json:"kd_dokter" binding:"required"`
+	KdRuangOK  string `json:"kd_ruang_ok" binding:"required"`
+}
+
+// POST /api/booking-operasi — simpan permintaan jadwal operasi baru ke tabel
+// booking_operasi (padanan DlgBookingOperasi.java Khanza).
+func createBookingOperasi(db *sql.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var p CreateBookingOperasiPayload
+		if err := c.ShouldBindJSON(&p); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Data belum lengkap: " + err.Error()})
+			return
+		}
+
+		status := strings.TrimSpace(p.Status)
+		if status == "" {
+			status = "Menunggu"
+		}
+		if status != "Menunggu" && status != "Proses Operasi" && status != "Selesai" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Status tidak valid"})
+			return
+		}
+
+		jamMulai := normalizeTimeSec(p.JamMulai)
+		var jamSelesai interface{}
+		if s := normalizeTimeSec(p.JamSelesai); s != "" {
+			jamSelesai = s
+		}
+
+		_, err := db.Exec(`
+			INSERT INTO booking_operasi
+				(no_rawat, kode_paket, tanggal, jam_mulai, jam_selesai, status, kd_dokter, kd_ruang_ok)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		`, p.NoRawat, p.KodePaket, p.Tanggal, jamMulai, jamSelesai, status, p.KdDokter, p.KdRuangOK)
+		if err != nil {
+			if strings.Contains(err.Error(), "Duplicate entry") {
+				c.JSON(http.StatusConflict, gin.H{"error": "Permintaan jadwal operasi dengan paket, tanggal, dan jam mulai yang sama sudah ada."})
+				return
+			}
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menyimpan jadwal operasi: " + err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"message": "Permintaan jadwal operasi berhasil disimpan"})
+	}
+}
+
+type EditBookingOperasiPayload struct {
+	NoRawat       string `json:"no_rawat" binding:"required"`
+	KodePaketLama string `json:"kode_paket_lama" binding:"required"`
+	TanggalLama   string `json:"tanggal_lama" binding:"required"`
+	JamMulaiLama  string `json:"jam_mulai_lama" binding:"required"`
+	KodePaket     string `json:"kode_paket" binding:"required"`
+	Tanggal       string `json:"tanggal" binding:"required"`
+	JamMulai      string `json:"jam_mulai" binding:"required"`
+	JamSelesai    string `json:"jam_selesai"`
+	Status        string `json:"status" binding:"required"`
+	KdDokter      string `json:"kd_dokter" binding:"required"`
+	KdRuangOK     string `json:"kd_ruang_ok" binding:"required"`
+}
+
+// PUT /api/booking-operasi/edit — ubah permintaan jadwal operasi lengkap
+// (paket, tanggal, jam mulai/selesai, status, dokter operator, ruang OK).
+func editBookingOperasi(db *sql.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var p EditBookingOperasiPayload
+		if err := c.ShouldBindJSON(&p); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Data belum lengkap: " + err.Error()})
+			return
+		}
+		if p.Status != "Menunggu" && p.Status != "Proses Operasi" && p.Status != "Selesai" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Status tidak valid"})
+			return
+		}
+
+		jamMulaiLama := normalizeTimeSec(p.JamMulaiLama)
+		jamMulai := normalizeTimeSec(p.JamMulai)
+		var jamSelesai interface{}
+		if s := normalizeTimeSec(p.JamSelesai); s != "" {
+			jamSelesai = s
+		}
+
+		var exists int
+		if err := db.QueryRow(
+			`SELECT COUNT(*) FROM booking_operasi WHERE no_rawat=? AND kode_paket=? AND tanggal=? AND jam_mulai=?`,
+			p.NoRawat, p.KodePaketLama, p.TanggalLama, jamMulaiLama,
+		).Scan(&exists); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		if exists == 0 {
+			c.JSON(http.StatusNotFound, gin.H{"error": "Data jadwal operasi tidak ditemukan"})
+			return
+		}
+
+		_, err := db.Exec(`
+			UPDATE booking_operasi
+			SET kode_paket=?, tanggal=?, jam_mulai=?, jam_selesai=?, status=?, kd_dokter=?, kd_ruang_ok=?
+			WHERE no_rawat=? AND kode_paket=? AND tanggal=? AND jam_mulai=?
+		`, p.KodePaket, p.Tanggal, jamMulai, jamSelesai, p.Status, p.KdDokter, p.KdRuangOK,
+			p.NoRawat, p.KodePaketLama, p.TanggalLama, jamMulaiLama)
+		if err != nil {
+			if strings.Contains(err.Error(), "Duplicate entry") {
+				c.JSON(http.StatusConflict, gin.H{"error": "Kombinasi paket, tanggal, dan jam mulai sudah digunakan."})
+				return
+			}
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memperbarui jadwal operasi: " + err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"message": "Permintaan jadwal operasi berhasil diperbarui"})
+	}
+}
+
+// DELETE /api/booking-operasi?no_rawat=&kode_paket=&tanggal=&jam_mulai=
+func deleteBookingOperasi(db *sql.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		noRawat := strings.TrimSpace(c.Query("no_rawat"))
+		kodePaket := strings.TrimSpace(c.Query("kode_paket"))
+		tanggal := strings.TrimSpace(c.Query("tanggal"))
+		jamMulai := normalizeTimeSec(c.Query("jam_mulai"))
+
+		if noRawat == "" || kodePaket == "" || tanggal == "" || jamMulai == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Parameter no_rawat, kode_paket, tanggal, dan jam_mulai wajib diisi"})
+			return
+		}
+
+		res, err := db.Exec(
+			`DELETE FROM booking_operasi WHERE no_rawat=? AND kode_paket=? AND tanggal=? AND jam_mulai=?`,
+			noRawat, kodePaket, tanggal, jamMulai,
+		)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menghapus jadwal operasi: " + err.Error()})
+			return
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			c.JSON(http.StatusNotFound, gin.H{"error": "Data jadwal operasi tidak ditemukan"})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"message": "Permintaan jadwal operasi berhasil dihapus"})
+	}
+}

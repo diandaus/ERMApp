@@ -27,9 +27,13 @@ type RadiologiPemeriksaan struct {
 
 // RadiologiHasil represents radiology examination results
 type RadiologiHasil struct {
-	TglPeriksa string `json:"tgl_periksa"`
-	Jam        string `json:"jam"`
-	Hasil      string `json:"hasil"`
+	TglPeriksa    string `json:"tgl_periksa"`
+	TglPeriksaIso string `json:"tgl_periksa_iso"`
+	Jam           string `json:"jam"`
+	Hasil         string `json:"hasil"`
+	Nip           string `json:"nip"`
+	NamaPetugas   string `json:"nama_petugas"`
+	NoOrder       string `json:"noorder"`
 }
 
 // RadiologiGambar represents radiology images
@@ -140,9 +144,35 @@ func getRadiologi(db *sql.DB) gin.HandlerFunc {
 		// 2. GET HASIL RADIOLOGI
 		// ====================================================================
 	queryHasil := `
-		SELECT DATE_FORMAT(tgl_periksa, '%d/%m/%Y') as tgl_periksa, TIME_FORMAT(jam, '%H:%i:%s') as jam, hasil
+		SELECT
+			DATE_FORMAT(hasil_radiologi.tgl_periksa, '%d/%m/%Y') as tgl_periksa,
+			DATE_FORMAT(hasil_radiologi.tgl_periksa, '%Y-%m-%d') as tgl_periksa_iso,
+			TIME_FORMAT(hasil_radiologi.jam, '%H:%i:%s') as jam,
+			hasil_radiologi.hasil,
+			IFNULL((
+				SELECT pr3.nip FROM periksa_radiologi pr3
+				WHERE pr3.no_rawat = hasil_radiologi.no_rawat
+					AND pr3.tgl_periksa = hasil_radiologi.tgl_periksa
+					AND pr3.jam = hasil_radiologi.jam
+				LIMIT 1
+			), '') as nip,
+			IFNULL((
+				SELECT pt3.nama FROM periksa_radiologi pr3
+				INNER JOIN petugas pt3 ON pr3.nip = pt3.nip
+				WHERE pr3.no_rawat = hasil_radiologi.no_rawat
+					AND pr3.tgl_periksa = hasil_radiologi.tgl_periksa
+					AND pr3.jam = hasil_radiologi.jam
+				LIMIT 1
+			), '') as nama_petugas,
+			IFNULL((
+				SELECT pm.noorder FROM permintaan_radiologi pm
+				WHERE pm.no_rawat = hasil_radiologi.no_rawat
+					AND pm.tgl_hasil = hasil_radiologi.tgl_periksa
+					AND pm.jam_hasil = hasil_radiologi.jam
+				LIMIT 1
+			), '') as noorder
 		FROM hasil_radiologi
-		WHERE no_rawat = ?
+		WHERE hasil_radiologi.no_rawat = ?
 	`
 		if usgOnly {
 			queryHasil += `
@@ -156,7 +186,7 @@ func getRadiologi(db *sql.DB) gin.HandlerFunc {
 			)
 		`
 		}
-		queryHasil += " ORDER BY tgl_periksa, jam"
+		queryHasil += " ORDER BY hasil_radiologi.tgl_periksa, hasil_radiologi.jam"
 
 		rowsHasil, err := db.Query(queryHasil, noRawat)
 		if err != nil {
@@ -168,8 +198,12 @@ func getRadiologi(db *sql.DB) gin.HandlerFunc {
 				var item RadiologiHasil
 				if err := rowsHasil.Scan(
 					&item.TglPeriksa,
+					&item.TglPeriksaIso,
 					&item.Jam,
 					&item.Hasil,
+					&item.Nip,
+					&item.NamaPetugas,
+					&item.NoOrder,
 				); err != nil {
 					fmt.Println("Error scanning hasil radiologi:", err)
 					continue

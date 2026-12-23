@@ -7,11 +7,12 @@ import '../services/resep_ranap_service.dart';
 import '../services/soap_history_service.dart';
 import '../services/soap_ralan_service.dart';
 import '../services/soap_service.dart';
-import '../theme/app_theme.dart' show kPrimary, kPrimaryDark, kText;
+import '../theme/app_theme.dart' show kPrimary, kText, kTextMuted;
+import 'modal_input_kit.dart';
 
-const _kBorder = Color(0xFFE6E8E8);
-const _kInputBorder = Color(0xFFD1D5DB);
-const _kGreen = Color(0xFF04C99E);
+const _kBorder = kKitBorder;
+const _kInputBorder = kKitField;
+const _kGreen = kKitGreen;
 
 // Default kalau kolomnya dibiarkan kosong (bukan diblok wajib isi) —
 // nilai & perilaku PERSIS ResepModal.tsx.
@@ -90,10 +91,10 @@ String _fmtNum(num n) => n % 1 == 0 ? n.toInt().toString() : n.toString();
 num _round2(num n) => double.parse(n.toStringAsFixed(2));
 String _rupiah(num n) => NumberFormat.decimalPattern('id_ID').format(n.round());
 
-/// showResepInputPanel — modal Input Resep Rawat Jalan, geser dari kanan
-/// ke kiri selebar 50% layar (sama pola dgn panel Filter & ResepModal.tsx
-/// di web). Balikin true kalau resep tersimpan, supaya pemanggil memuat
-/// ulang riwayat resep.
+/// showResepInputPanel — modal Input Resep bergaya modal Input Tindakan
+/// (showModalInput: tengah horizontal lebar 64%, tinggi penuh di bawah
+/// status bar, sudut siku radius 0, header 60px dgn X + judul + Simpan).
+/// Balikin true kalau resep tersimpan, supaya pemanggil memuat ulang riwayat.
 Future<bool> showResepInputPanel(
   BuildContext context, {
   required String noRawat,
@@ -106,24 +107,10 @@ Future<bool> showResepInputPanel(
   ResepRanapResult? editResep,
   ResepMode mode = ResepMode.ralan,
 }) async {
-  final saved = await showGeneralDialog<bool>(
-    context: context,
-    barrierDismissible: true,
-    barrierLabel: 'Input Resep',
-    barrierColor: Colors.black54,
-    transitionDuration: const Duration(milliseconds: 300),
-    pageBuilder: (context, _, __) => Align(
-      alignment: Alignment.centerRight,
-      child: FractionallySizedBox(
-        widthFactor: 0.5,
-        heightFactor: 1,
-        child: _ResepInputPanel(noRawat: noRawat, noRkmMedis: noRkmMedis, nmPasien: nmPasien, umur: umur, kdDokter: kdDokter, editResep: editResep, mode: mode),
-      ),
-    ),
-    transitionBuilder: (context, anim, __, child) => SlideTransition(
-      position: Tween<Offset>(begin: const Offset(1, 0), end: Offset.zero).animate(CurvedAnimation(parent: anim, curve: Curves.easeOut)),
-      child: child,
-    ),
+  final saved = await showModalInput<bool>(
+    context,
+    label: 'Input Resep',
+    builder: (_) => _ResepInputPanel(noRawat: noRawat, noRkmMedis: noRkmMedis, nmPasien: nmPasien, umur: umur, kdDokter: kdDokter, editResep: editResep, mode: mode),
   );
   return saved == true;
 }
@@ -549,10 +536,10 @@ class _ResepInputPanelState extends State<_ResepInputPanel> {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        insetPadding: _panelDialogInsets(ctx),
-        title: const Text('Stok Tidak Cukup', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-        content: Text(kurang.map((d) => '${d.namaBrng}: butuh ${_fmtNum(d.jml)}, stok tersedia ${_fmtNum(d.stok!)}').join('\n'), style: const TextStyle(fontSize: 13)),
-        actions: [TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('OK'))],
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+        title: const Text('Stok Tidak Cukup', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: kText)),
+        content: Text(kurang.map((d) => '${d.namaBrng}: butuh ${_fmtNum(d.jml)}, stok tersedia ${_fmtNum(d.stok!)}').join('\n'), style: const TextStyle(fontSize: 14, color: kText)),
+        actions: [TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('OK', style: TextStyle(color: kPrimary, fontWeight: FontWeight.w600)))],
       ),
     );
   }
@@ -683,85 +670,22 @@ class _ResepInputPanelState extends State<_ResepInputPanel> {
       child: Builder(
         builder: (context) => Scaffold(
           backgroundColor: Colors.white,
-          // top:false — navbar tosca sendiri yg menutup area status bar.
-          body: SafeArea(
-            top: false,
-            bottom: false, // tombol bawah menempel ke dasar layar, sama dgn "Riwayat Pasien"
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _buildHeader(),
-                Expanded(
-                  child: Stack(
-                    children: [
-                      ListView(
-                        padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
-                        children: [
-                          _buildTabs(),
-                          const SizedBox(height: 16),
-                          if (_tab == 0) ..._buildNonRacikan() else ..._buildRacikanTab(),
-                        ],
-                      ),
-                    ],
-                  ),
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildHeader(),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.all(20),
+                  children: [
+                    _buildTabs(),
+                    const SizedBox(height: 16),
+                    if (_tab == 0) ..._buildNonRacikan() else ..._buildRacikanTab(),
+                  ],
                 ),
-                if (_error != null)
-                  Container(
-                    margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(color: const Color(0xFFFEE2E2), border: Border.all(color: const Color(0xFFFCA5A5)), borderRadius: BorderRadius.circular(2)),
-                    child: Text(_error!, style: const TextStyle(fontSize: 12, color: Color(0xFF991B1B))),
-                  ),
-                // Tab Racikan: baris aksi putih di atas tombol Simpan (gaya
-                // referensi kasir) — Template Resep | + Tambah Racikan, dipisah
-                // garis vertikal, garis tipis di atasnya.
-                if (_tab == 1)
-                  Container(
-                    height: 56,
-                    decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: _kBorder))),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(child: _aksiRacikan(Icons.bookmark_border, 'Template Resep', _saving ? null : _openTemplate)),
-                        const VerticalDivider(width: 1, thickness: 1, color: _kBorder),
-                        Expanded(child: _aksiRacikan(Icons.add, 'Tambah Racikan', _saving ? null : _tambahRacikan)),
-                      ],
-                    ),
-                  ),
-                // Tombol bawah gaya "Riwayat Pasien" di sidebar: bar penuh
-                // setinggi 64 menempel ke dasar panel, tanpa sudut membulat,
-                // ikon + teks putih kiri, › kanan.
-                SizedBox(
-                  height: 64,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        flex: 2,
-                        child: _barButton(
-                          color: const Color(0xFF4B5563),
-                          icon: Icons.history,
-                          label: 'Riwayat Resep',
-                          onTap: _saving ? null : _openRiwayat,
-                          arrowLeft: true,
-                        ),
-                      ),
-                      Expanded(
-                        flex: 3,
-                        child: _barButton(
-                          color: kPrimary,
-                          icon: Icons.save_outlined,
-                          label: _saving ? 'Menyimpan...' : 'Simpan',
-                          // Nonaktif (abu) selama belum ada obat dimasukkan.
-                          onTap: _saving || !_adaObat ? null : _submit,
-                          nonaktifAbu: !_adaObat,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+              ),
+              if (_error != null) KitErrorBox(_error!),
+            ],
           ),
         ),
       ),
@@ -771,111 +695,149 @@ class _ResepInputPanelState extends State<_ResepInputPanel> {
   /// Ada minimal 1 obat (non racikan, atau di salah satu racikan).
   bool get _adaObat => _lines.isNotEmpty || _racikan.any((r) => r.detail.isNotEmpty);
 
-  Widget _aksiRacikan(IconData icon, String label, VoidCallback? onTap) {
-    final color = onTap == null ? const Color(0xFF9CA3AF) : kPrimaryDark;
-    return InkWell(
-      onTap: onTap,
+  /// Header gaya modal Input Tindakan (tinggi 60, putih bersih, garis bawah):
+  /// ✕ + judul + info pasien di kiri; tombol sekunder "Riwayat Resep" dan
+  /// blok "Simpan" tosca menempel di pojok kanan atas.
+  Widget _buildHeader() {
+    final title = widget.editResep != null
+        ? 'Edit Resep ${widget.editResep!.noResep}'
+        : widget.mode == ResepMode.pulang
+            ? 'Resep Pulang'
+            : widget.mode == ResepMode.ranap
+                ? 'Input Resep Ranap'
+                : 'Input Resep';
+    final subtitle = infoPasien([
+      widget.nmPasien,
+      widget.noRawat,
+      if (widget.noRkmMedis.isNotEmpty) 'RM ${widget.noRkmMedis}',
+      widget.umur,
+      if (_beratBadan.isNotEmpty) 'BB $_beratBadan kg',
+    ]);
+    final aktif = !_saving && _adaObat;
+    return Container(
+      height: 60,
+      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: _kBorder))),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(icon, size: 22, color: color),
           const SizedBox(width: 8),
-          Text(label, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: color)),
+          IconButton(
+            tooltip: 'Tutup',
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.close, size: 26, color: kText),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: kText)),
+                if (subtitle.isNotEmpty)
+                  Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: kTextMuted)),
+              ],
+            ),
+          ),
+          InkWell(
+            onTap: _saving ? null : _openRiwayat,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.history, size: 20, color: _saving ? const Color(0xFFA3A8A8) : kPrimary),
+                  const SizedBox(width: 6),
+                  Text('Riwayat Resep', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: _saving ? const Color(0xFFA3A8A8) : kPrimary)),
+                ],
+              ),
+            ),
+          ),
+          Material(
+            color: aktif ? kPrimary : const Color(0xFFDADDDD),
+            child: InkWell(
+              onTap: aktif ? _submit : null,
+              child: Container(
+                width: 170,
+                alignment: Alignment.center,
+                child: Text(
+                  _saving ? 'Menyimpan...' : 'Simpan',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: aktif ? Colors.white : const Color(0xFFA3A8A8)),
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _barButton({required Color color, required IconData icon, required String label, VoidCallback? onTap, bool arrowLeft = false, bool nonaktifAbu = false}) {
-    // nonaktifAbu: gaya nonaktif ala tombol "Bayar" referensi — latar abu
-    // muda, ikon & teks abu (bukan sekadar warna asli dipudarkan).
-    final abu = nonaktifAbu && onTap == null;
-    final fg = abu ? const Color(0xFFA3A8A8) : Colors.white;
-    return Material(
-      color: abu ? const Color(0xFFDADDDD) : (onTap == null ? color.withValues(alpha: 0.6) : color),
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            // arrowLeft: ‹ di kiri (panel Riwayat Resep terbuka dari kiri).
+  /// Switch segmen Non Racikan / Racikan bergaya KitSegment (sama dgn
+  /// Penanganan di Input Tindakan), plus aksi Template & Tambah Racikan
+  /// di kanan saat tab Racikan aktif.
+  Widget _buildTabs() {
+    return Wrap(
+      spacing: 12,
+      runSpacing: 10,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      alignment: WrapAlignment.spaceBetween,
+      children: [
+        KitSegment(
+          labels: [
+            'Non Racikan (${_lines.length})',
+            'Racikan (${_racikan.where((r) => r.detail.isNotEmpty).length})',
+          ],
+          index: _tab,
+          onChanged: (index) => setState(() {
+            _tab = index;
+            _clearSearch();
+          }),
+        ),
+        if (_tab == 1)
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
-              if (arrowLeft) ...[Icon(Icons.chevron_left, color: fg, size: 24), const SizedBox(width: 6)],
-              Icon(icon, color: fg, size: 22),
-              const SizedBox(width: 10),
-              Expanded(child: Text(label, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: fg))),
-              if (!arrowLeft) Icon(Icons.chevron_right, color: fg, size: 24),
+              OutlinedButton.icon(
+                onPressed: _saving ? null : _openTemplate,
+                icon: const Icon(Icons.bookmark_border, size: 18, color: _kGreen),
+                label: const Text('Template Resep', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: _kGreen)),
+                style: OutlinedButton.styleFrom(
+                  side: const BorderSide(color: _kGreen, width: 1.5),
+                  minimumSize: const Size(0, 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                ),
+              ),
+              OutlinedButton.icon(
+                onPressed: _saving ? null : _tambahRacikan,
+                icon: const Icon(Icons.add, size: 18, color: _kGreen),
+                label: const Text('Tambah Racikan', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: _kGreen)),
+                style: OutlinedButton.styleFrom(
+                  side: const BorderSide(color: _kGreen, width: 1.5),
+                  minimumSize: const Size(0, 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                ),
+              ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-
-  /// Header — navbar tosca (tema ERM Tablet): avatar putih, nama pasien +
-  /// pil info (No. Rawat · No. RM · umur · BB), badge Edit, tombol tutup.
-  Widget _buildHeader() {
-    final info = [widget.noRawat, 'No. RM ${widget.noRkmMedis}', widget.umur, if (_beratBadan.isNotEmpty) 'BB $_beratBadan kg']
-        .where((v) => v.trim().isNotEmpty).join(' · ');
-    return _navbarTosca(
-      context,
-      title: widget.nmPasien,
-      subtitle: info,
-      trailing: widget.editResep == null
-          ? (widget.mode == ResepMode.ralan
-              ? null
-              : Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(color: kPrimaryDark, borderRadius: BorderRadius.circular(6)),
-                  child: Text(widget.mode == ResepMode.pulang ? 'RESEP PULANG' : 'RESEP RANAP',
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white)),
-                ))
-          : Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(color: kPrimaryDark, borderRadius: BorderRadius.circular(6)),
-              child: Text('Edit Resep ${widget.editResep!.noResep}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white)),
-            ),
-    );
-  }
-
-  /// Tab — button group flat (radius 0, nempel) + "+ Tambah Racikan" di
-  /// kanan (cuma tab Racikan).
-  Widget _buildTabs() {
-    Widget tab(int index, String label) {
-      final selected = _tab == index;
-      return InkWell(
-        onTap: () => setState(() {
-          _tab = index;
-          _clearSearch();
-        }),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 8),
-          decoration: BoxDecoration(color: selected ? _kGreen : Colors.white, border: Border.all(color: _kGreen)),
-          child: Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: selected ? Colors.white : _kGreen)),
-        ),
-      );
-    }
-
-    return Row(
-      children: [
-        // Sudut siku (radius 0) per arahan user.
-        tab(0, 'Non Racikan (${_lines.length})'),
-        tab(1, 'Racikan (${_racikan.where((r) => r.detail.isNotEmpty).length})'),
       ],
     );
   }
 
-  Widget _label(String text) => Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(text, style: const TextStyle(fontSize: 12, color: Color(0xFF374151))));
+  Widget _label(String text, {bool required = false}) => KitLabel(text, required: required);
 
   InputDecoration _inputDeco({String? hint}) => InputDecoration(
         hintText: hint,
-        hintStyle: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF)),
+        hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF9CA3AF)),
         isDense: true,
         filled: true,
         fillColor: Colors.white,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(4), borderSide: const BorderSide(color: _kInputBorder)),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(4), borderSide: const BorderSide(color: _kInputBorder)),
+        constraints: const BoxConstraints(minHeight: 40),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(6), borderSide: const BorderSide(color: _kInputBorder)),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(6), borderSide: const BorderSide(color: _kInputBorder)),
+        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(6), borderSide: const BorderSide(color: _kGreen, width: 1.5)),
       );
 
   Widget _searchField() {
@@ -883,88 +845,76 @@ class _ResepInputPanelState extends State<_ResepInputPanel> {
       controller: _searchCtrl,
       focusNode: _searchFocus,
       onChanged: _onSearchChanged,
-      decoration: _inputDeco(hint: 'Ketik nama obat untuk mencari otomatis...').copyWith(
-        prefixIcon: const Icon(Icons.search, size: 16, color: _kGreen),
-        prefixIconConstraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-        suffixIcon: _searching ? const Padding(padding: EdgeInsets.all(10), child: SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))) : null,
-        suffixIconConstraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+      decoration: kitDeco(
+        hint: 'Ketik nama obat untuk mencari otomatis...',
+        prefixIcon: const Icon(Icons.search, size: 18, color: _kGreen),
+      ).copyWith(
+        suffixIcon: _searching ? const Padding(padding: EdgeInsets.all(12), child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))) : null,
+        suffixIconConstraints: const BoxConstraints(minWidth: 38, minHeight: 38),
       ),
-      style: const TextStyle(fontSize: 13),
+      style: const TextStyle(fontSize: 15, color: kText),
     );
   }
 
-  // ── Tabel ringan (Row + lebar tetap/flex) dipakai semua tabel panel ini.
+  // ── Tabel ringan (Row + lebar tetap/flex) bergaya Input Tindakan.
   Widget _th(String text, {double? width, int flex = 1, TextAlign align = TextAlign.left}) {
-    final t = Text(text, textAlign: align, style: const TextStyle(fontSize: 11, color: Color(0xFF6B7280)), maxLines: 1, overflow: TextOverflow.ellipsis);
+    final t = Text(text, textAlign: align, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: kText), maxLines: 1, overflow: TextOverflow.ellipsis);
     return width != null ? SizedBox(width: width, child: t) : Expanded(flex: flex, child: t);
   }
 
   Widget _td(Widget child, {double? width, int flex = 1}) => width != null ? SizedBox(width: width, child: child) : Expanded(flex: flex, child: child);
 
-  Widget _text(String text, {TextAlign align = TextAlign.left, Color color = const Color(0xFF374151), FontWeight weight = FontWeight.w400}) =>
-      Text(text, textAlign: align, style: TextStyle(fontSize: 12, color: color, fontWeight: weight));
+  Widget _text(String text, {TextAlign align = TextAlign.left, Color color = kText, FontWeight weight = FontWeight.w400}) =>
+      Text(text, textAlign: align, style: TextStyle(fontSize: 14, color: color, fontWeight: weight, height: 1.3));
 
   Widget _tableHeader(List<Widget> cells) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
         decoration: const BoxDecoration(color: Color(0xFFF4F5F5), border: Border(bottom: BorderSide(color: _kBorder))),
         child: Row(children: cells),
       );
 
   Widget _tableBox(List<Widget> rows) => Container(
-        decoration: BoxDecoration(border: Border.all(color: _kBorder)),
+        decoration: BoxDecoration(border: Border.all(color: _kInputBorder), borderRadius: BorderRadius.circular(6)),
+        clipBehavior: Clip.antiAlias,
         child: Column(children: rows),
       );
 
-  Widget _emptyBox(String title, String subtitle) => Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
-        decoration: BoxDecoration(color: Colors.white, border: Border.all(color: _kInputBorder), borderRadius: BorderRadius.circular(12)),
-        child: Column(
-          children: [
-            const Icon(Icons.check_circle_outline, size: 32, color: Color(0xFF9CA3AF)),
-            const SizedBox(height: 10),
-            Text(title, style: const TextStyle(fontSize: 12, color: Color(0xFF374151))),
-            const SizedBox(height: 6),
-            Text(subtitle, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280))),
-          ],
-        ),
-      );
-
   Widget _trashButton(VoidCallback onPressed) => Center(
-        child: InkWell(
-          onTap: onPressed,
-          child: Container(
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(color: const Color(0xFFDC2626), borderRadius: BorderRadius.circular(4)),
-            child: const Icon(Icons.delete_outline, size: 14, color: Colors.white),
-          ),
+        child: IconButton(
+          tooltip: 'Hapus',
+          onPressed: onPressed,
+          icon: const Icon(Icons.close, size: 20, color: kKitRed),
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
         ),
       );
 
-  /// Hasil pencarian — tabel Kode/Nama/Satuan/Kps/Stok/Harga spt dropdown
-  /// web, ditampilkan tepat di bawah kolom Cari Obat.
+  /// Hasil pencarian — daftar obat bergaya hasil cari Input Tindakan
+  /// (baris minHeight 52, nama obat disorot tebal, stok & harga jelas).
   Widget _buildResults() {
     final results = _results;
     if (results == null) return const SizedBox.shrink();
-    if (results.isEmpty) {
-      return Container(
-        width: double.infinity,
-        margin: const EdgeInsets.only(top: 8),
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(color: const Color(0xFFEFF6FF), border: Border.all(color: const Color(0xFFBFDBFE)), borderRadius: BorderRadius.circular(4)),
-        child: Text(_searchError ?? 'Tidak ada obat ditemukan dengan kata kunci "${_searchCtrl.text.trim()}"', style: TextStyle(fontSize: 12, color: _searchError != null ? const Color(0xFFDC2626) : const Color(0xFF1E40AF))),
-      );
-    }
+    final q = _searchCtrl.text.trim();
     return Container(
       margin: const EdgeInsets.only(top: 4),
-      constraints: const BoxConstraints(maxHeight: 260),
-      decoration: BoxDecoration(color: Colors.white, border: Border.all(color: _kInputBorder), boxShadow: const [BoxShadow(color: Color(0x1F000000), blurRadius: 12, offset: Offset(0, 4))]),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _tableHeader([_th('Kode Barang', width: 86), _th('Nama Barang', flex: 1), _th('Satuan', width: 50, align: TextAlign.center), _th('Kps', width: 36, align: TextAlign.center), _th('Stok', width: 50, align: TextAlign.center), _th('Harga (Rp)', width: 76, align: TextAlign.right)]),
-          Flexible(
-            child: ListView.separated(
+      constraints: const BoxConstraints(maxHeight: 320),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border.all(color: _kInputBorder),
+        borderRadius: BorderRadius.circular(6),
+        boxShadow: const [BoxShadow(color: Color(0x1A000000), blurRadius: 12, offset: Offset(0, 6))],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: results.isEmpty
+          ? Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(
+                _searchError ?? 'Tidak ada obat ditemukan dengan kata kunci "$q"',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 14, color: _searchError != null ? kKitRed : const Color(0xFF6B7280)),
+              ),
+            )
+          : ListView.separated(
               padding: EdgeInsets.zero,
               shrinkWrap: true,
               itemCount: results.length,
@@ -973,36 +923,57 @@ class _ResepInputPanelState extends State<_ResepInputPanel> {
                 final o = results[i];
                 final stok = o['stok'] as num? ?? 0;
                 final kps = '${o['kapasitas'] ?? ''}';
-                final extra = [o['jenis_obat'], o['nama_industri']].where((v) => v != null && '$v'.isNotEmpty).join(' - ');
+                final meta = [
+                  o['kode_brng'],
+                  o['kode_sat'],
+                  if (kps.isNotEmpty) 'Kps $kps',
+                  o['jenis_obat'],
+                  o['nama_industri'],
+                ].where((v) => v != null && '$v'.trim().isNotEmpty).join(' · ');
                 return InkWell(
                   onTap: () => _pick(o),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 54),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                     child: Row(
                       children: [
-                        _td(Text(o['kode_brng'] as String? ?? '', style: const TextStyle(fontSize: 10, color: Color(0xFF374151))), width: 86),
-                        _td(
-                          Column(
+                        Expanded(
+                          child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text(o['nama_brng'] as String? ?? '-', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF111827))),
-                              if (extra.isNotEmpty) Text(extra, style: const TextStyle(fontSize: 10, color: Color(0xFF6B7280))),
+                              Text.rich(
+                                sorotTeks(o['nama_brng'] as String? ?? '-', q),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500, height: 1.3, color: kText),
+                              ),
+                              if (meta.isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Color(0xFF8A9190))),
+                              ],
                             ],
                           ),
                         ),
-                        _td(_text(o['kode_sat'] as String? ?? '', align: TextAlign.center), width: 50),
-                        _td(_text(kps.isEmpty ? '-' : kps, align: TextAlign.center), width: 36),
-                        _td(_text(_fmtNum(stok), align: TextAlign.center, color: stok > 0 ? const Color(0xFF16A34A) : const Color(0xFFDC2626)), width: 50),
-                        _td(_text(_rupiah(o['harga'] as num? ?? 0), align: TextAlign.right), width: 76),
+                        const SizedBox(width: 12),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text('Rp ${_rupiah(o['harga'] as num? ?? 0)}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: kText)),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Stok ${_fmtNum(stok)}',
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: stok > 0 ? const Color(0xFF16A34A) : kKitRed),
+                            ),
+                          ],
+                        ),
                       ],
                     ),
                   ),
                 );
               },
             ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -1015,16 +986,18 @@ class _ResepInputPanelState extends State<_ResepInputPanel> {
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [_label('Cari Obat'), _searchField()])),
           const SizedBox(width: 12),
           SizedBox(
-            width: 140,
+            width: 170,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _label('Total'),
                 Container(
+                  height: 44,
                   width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-                  decoration: BoxDecoration(color: const Color(0xFFF0FDF4), border: Border.all(color: _kInputBorder), borderRadius: BorderRadius.circular(4)),
-                  child: Text('Rp ${_rupiah(total)}', textAlign: TextAlign.right, style: const TextStyle(fontSize: 12, color: Color(0xFF16A34A))),
+                  alignment: Alignment.centerRight,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  decoration: BoxDecoration(color: kKitMint, border: Border.all(color: _kGreen), borderRadius: BorderRadius.circular(6)),
+                  child: Text('Rp ${_rupiah(total)}', textAlign: TextAlign.right, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Color(0xFF047857))),
                 ),
               ],
             ),
@@ -1033,35 +1006,39 @@ class _ResepInputPanelState extends State<_ResepInputPanel> {
       ),
       _buildResults(),
       const SizedBox(height: 16),
-      _label('Daftar Obat yang Dipilih'),
-      if (_lines.isEmpty)
-        _emptyBox('Belum Ada Obat Dipilih', 'Cari & pilih obat non-racikan di atas untuk ditambahkan ke resep.')
-      else
-        _tableBox([
-          _tableHeader([_th('No', width: 28, align: TextAlign.center), _th('Nama Obat', flex: 5), _th('Jumlah', width: 64), _th('Satuan', width: 54, align: TextAlign.center), _th('Aturan Pakai', flex: 4), _th('Aksi', width: 40, align: TextAlign.center)]),
+      _label('Daftar Obat yang Dipilih${_lines.isEmpty ? '' : ' (${_lines.length})'}'),
+      _tableBox([
+        _tableHeader([_th('No', width: 34, align: TextAlign.center), _th('Nama Obat', flex: 5), _th('Jumlah', width: 76), _th('Satuan', width: 64, align: TextAlign.center), _th('Aturan Pakai', flex: 4), _th('', width: 40, align: TextAlign.center)]),
+        if (_lines.isEmpty)
+          const Padding(
+            padding: EdgeInsets.all(18),
+            child: Text('Belum ada obat non-racikan dipilih', style: TextStyle(fontSize: 15, color: Color(0xFF9CA3AF))),
+          )
+        else
           for (var i = 0; i < _lines.length; i++)
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              constraints: const BoxConstraints(minHeight: 52),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(border: i > 0 ? const Border(top: BorderSide(color: _kBorder)) : null),
               child: Row(
                 children: [
-                  _td(_text('${i + 1}', align: TextAlign.center), width: 28),
-                  _td(Padding(padding: const EdgeInsets.only(right: 8), child: _text(_lines[i].namaBrng)), flex: 5),
+                  _td(_text('${i + 1}', align: TextAlign.center, color: const Color(0xFF6B7271)), width: 34),
+                  _td(Padding(padding: const EdgeInsets.only(right: 8), child: _text(_lines[i].namaBrng, weight: FontWeight.w500)), flex: 5),
                   _td(
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
                       // onChanged -> setState spy Total ikut berubah.
-                      child: TextField(controller: _lines[i].jml, keyboardType: TextInputType.number, onChanged: (_) => setState(() {}), decoration: _inputDeco(), style: const TextStyle(fontSize: 12)),
+                      child: TextField(controller: _lines[i].jml, keyboardType: TextInputType.number, onChanged: (_) => setState(() {}), decoration: _inputDeco(), style: const TextStyle(fontSize: 14)),
                     ),
-                    width: 64,
+                    width: 76,
                   ),
-                  _td(_text(_lines[i].kodeSat, align: TextAlign.center), width: 54),
-                  _td(Padding(padding: const EdgeInsets.only(left: 8), child: TextField(controller: _lines[i].aturanPakai, decoration: _inputDeco(hint: '3x1 sehari'), style: const TextStyle(fontSize: 12))), flex: 4),
+                  _td(_text(_lines[i].kodeSat, align: TextAlign.center, color: const Color(0xFF6B7271)), width: 64),
+                  _td(Padding(padding: const EdgeInsets.only(left: 8), child: TextField(controller: _lines[i].aturanPakai, decoration: _inputDeco(hint: '3x1 sehari'), style: const TextStyle(fontSize: 14))), flex: 4),
                   _td(_trashButton(() => _removeLine(_lines[i])), width: 40),
                 ],
               ),
             ),
-        ]),
+      ]),
     ];
   }
 
@@ -1069,66 +1046,65 @@ class _ResepInputPanelState extends State<_ResepInputPanel> {
     final active = _racikan[_activeRacikan];
     final namaAktif = active.nama.text.trim().isEmpty ? 'Racikan ${_activeRacikan + 1}' : active.nama.text.trim();
     return [
+      _label('Daftar Racikan'),
       // Tabel master racikan — ketuk baris/kolomnya utk memilih racikan
-      // aktif (disorot biru muda).
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: Row(
-          children: [
-            _th('No', width: 22),
-            _th('Nama Racikan', flex: 4),
-            _th('Metode Racik', width: 92),
-            _th('Jml.Racik/Bks *', width: 80),
-            _th('Aturan Pakai', flex: 4),
-            _th('Keterangan', flex: 3),
-            _th(_racikan.length > 1 ? 'Aksi' : '', width: _racikan.length > 1 ? 54 : 0, align: TextAlign.center),
-          ],
-        ),
-      ),
-      const SizedBox(height: 4),
-      for (var i = 0; i < _racikan.length; i++) _buildRacikanRow(i),
-      const SizedBox(height: 12),
-      const Divider(height: 1, color: _kBorder),
-      const SizedBox(height: 12),
-      _label('Detail Obat Racikan'),
+      // aktif (disorot mint #EBFAED sesuai tema).
+      _tableBox([
+        _tableHeader([
+          _th('No', width: 28, align: TextAlign.center),
+          _th('Nama Racikan', flex: 4),
+          _th('Metode', width: 102),
+          _th('Jml/Bks *', width: 82),
+          _th('Aturan Pakai', flex: 4),
+          _th('Keterangan', flex: 3),
+          if (_racikan.length > 1) _th('', width: 40, align: TextAlign.center),
+        ]),
+        for (var i = 0; i < _racikan.length; i++) _buildRacikanRow(i),
+      ]),
+      const SizedBox(height: 16),
+      _label('Cari Obat untuk $namaAktif'),
       _searchField(),
       _buildResults(),
       const SizedBox(height: 16),
       Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Expanded(child: _label('Daftar Obat — $namaAktif')),
+          Expanded(child: _label('Daftar Obat — $namaAktif${active.detail.isEmpty ? '' : ' (${active.detail.length})'}')),
           if (active.detail.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: InkWell(
-                onTap: _simpanTemplate,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(color: Colors.white, border: Border.all(color: _kGreen)),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [Icon(Icons.bookmark_border, size: 12, color: _kGreen), SizedBox(width: 5), Text('Jadikan Template Resep', style: TextStyle(fontSize: 11.5, color: _kGreen))],
-                  ),
+              padding: const EdgeInsets.only(bottom: 8),
+              child: OutlinedButton.icon(
+                onPressed: _simpanTemplate,
+                icon: const Icon(Icons.bookmark_add_outlined, size: 16, color: _kGreen),
+                label: const Text('Jadikan Template', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: _kGreen)),
+                style: OutlinedButton.styleFrom(
+                  side: const BorderSide(color: _kGreen),
+                  minimumSize: const Size(0, 34),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
                 ),
               ),
             ),
         ],
       ),
-      if (active.detail.isEmpty)
-        _emptyBox('Belum Ada Obat dalam Racikan', 'Cari & pilih obat di atas untuk ditambahkan ke racikan ini.')
-      else
-        _tableBox([
-          _tableHeader([
-            _th('No', width: 28, align: TextAlign.center),
-            _th('Nama Obat', flex: 1),
-            _th('Kandungan', width: 70, align: TextAlign.center),
-            _th('Jumlah', width: 56, align: TextAlign.center),
-            _th('Satuan', width: 54, align: TextAlign.center),
-            _th('Stok', width: 60, align: TextAlign.center),
-            _th('Aksi', width: 40, align: TextAlign.center),
-          ]),
-          for (var i = 0; i < active.detail.length; i++) _buildDetailRow(active, i),
+      _tableBox([
+        _tableHeader([
+          _th('No', width: 34, align: TextAlign.center),
+          _th('Nama Obat', flex: 1),
+          _th('Kandungan', width: 88, align: TextAlign.center),
+          _th('Jumlah', width: 66, align: TextAlign.center),
+          _th('Satuan', width: 60, align: TextAlign.center),
+          _th('Stok', width: 66, align: TextAlign.center),
+          _th('', width: 40, align: TextAlign.center),
         ]),
+        if (active.detail.isEmpty)
+          const Padding(
+            padding: EdgeInsets.all(18),
+            child: Text('Belum ada obat dalam racikan ini', style: TextStyle(fontSize: 15, color: Color(0xFF9CA3AF))),
+          )
+        else
+          for (var i = 0; i < active.detail.length; i++) _buildDetailRow(active, i),
+      ]),
     ];
   }
 
@@ -1136,17 +1112,20 @@ class _ResepInputPanelState extends State<_ResepInputPanel> {
     final rac = _racikan[idx];
     final selected = idx == _activeRacikan;
     void activate() => _setActiveRacikan(idx);
-    const style = TextStyle(fontSize: 12);
-    Widget pad(Widget child) => Padding(padding: const EdgeInsets.symmetric(horizontal: 3), child: child);
+    const style = TextStyle(fontSize: 13.5, color: kText);
+    Widget pad(Widget child) => Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: child);
     return GestureDetector(
       onTap: activate,
       behavior: HitTestBehavior.opaque,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-        color: selected ? const Color(0xFFEFF6FF) : null,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+        decoration: BoxDecoration(
+          color: selected ? kKitMint : Colors.white,
+          border: idx > 0 ? const Border(top: BorderSide(color: _kBorder)) : null,
+        ),
         child: Row(
           children: [
-            _td(_text('${idx + 1}'), width: 22),
+            _td(_text('${idx + 1}', align: TextAlign.center, weight: selected ? FontWeight.w700 : FontWeight.w400, color: selected ? const Color(0xFF047857) : const Color(0xFF6B7271)), width: 28),
             // onChanged -> setState spy judul "Daftar Obat — <nama>" ikut.
             _td(pad(_HistoryField(controller: rac.nama, focusNode: rac.namaFocus, history: _history[_kHistNamaRacikan] ?? const [], onTap: activate, onChanged: (_) => setState(() {}), decoration: _inputDeco(hint: _kRacikanNamaDefault), style: style)), flex: 4),
             _td(
@@ -1156,34 +1135,21 @@ class _ResepInputPanelState extends State<_ResepInputPanel> {
                   isExpanded: true,
                   isDense: true,
                   decoration: _inputDeco(),
-                  style: const TextStyle(fontSize: 12, color: Color(0xFF111827)),
+                  style: style,
                   items: {..._kMetodeRacik, rac.metode}.map((m) => DropdownMenuItem(value: m, child: Text(m, overflow: TextOverflow.ellipsis))).toList(),
                   onTap: activate,
                   onChanged: (v) => setState(() => rac.metode = v ?? rac.metode),
                 ),
               ),
-              width: 92,
+              width: 102,
             ),
             _td(
-              pad(TextField(controller: rac.jmlDr, onTap: activate, keyboardType: TextInputType.number, decoration: _inputDeco(hint: '-'), style: TextStyle(fontSize: 12, color: selected ? const Color(0xFF2563EB) : null))),
-              width: 80,
+              pad(TextField(controller: rac.jmlDr, onTap: activate, keyboardType: TextInputType.number, decoration: _inputDeco(hint: '-'), style: style.copyWith(fontWeight: selected ? FontWeight.w600 : FontWeight.w400))),
+              width: 82,
             ),
             _td(pad(_HistoryField(controller: rac.aturanPakai, focusNode: rac.aturanPakaiFocus, history: _history[_kHistAturanPakai] ?? const [], onTap: activate, decoration: _inputDeco(hint: _kRacikanAturanPakaiDefault), style: style)), flex: 4),
             _td(pad(_HistoryField(controller: rac.keterangan, focusNode: rac.keteranganFocus, history: _history[_kHistKeterangan] ?? const [], onTap: activate, decoration: _inputDeco(hint: 'Keterangan'), style: style)), flex: 3),
-            if (_racikan.length > 1)
-              _td(
-                Center(
-                  child: InkWell(
-                    onTap: () => _hapusRacikan(idx),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                      decoration: BoxDecoration(color: Colors.white, border: Border.all(color: const Color(0xFFDC2626)), borderRadius: BorderRadius.circular(6)),
-                      child: const Text('Hapus', style: TextStyle(fontSize: 11, color: Color(0xFFDC2626))),
-                    ),
-                  ),
-                ),
-                width: 54,
-              ),
+            if (_racikan.length > 1) _td(_trashButton(() => _hapusRacikan(idx)), width: 40),
           ],
         ),
       ),
@@ -1196,16 +1162,17 @@ class _ResepInputPanelState extends State<_ResepInputPanel> {
     final stok = d.stok;
     final stokKurang = stok != null && stok < d.jml;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      constraints: const BoxConstraints(minHeight: 52),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(color: stokKurang ? const Color(0xFFFEF2F2) : null, border: i > 0 ? const Border(top: BorderSide(color: _kBorder)) : null),
       child: Row(
         children: [
-          _td(_text('${i + 1}', align: TextAlign.center), width: 28),
-          _td(_text(d.namaBrng)),
-          _td(_text(d.kandungan, align: TextAlign.center), width: 70),
-          _td(_text(_fmtNum(d.jml), align: TextAlign.center), width: 56),
-          _td(_text(d.kodeSat, align: TextAlign.center), width: 54),
-          _td(_text('${stok == null ? '-' : _fmtNum(stok)}${stokKurang ? ' ⚠' : ''}', align: TextAlign.center, color: stokKurang ? const Color(0xFFDC2626) : const Color(0xFF374151), weight: stokKurang ? FontWeight.w600 : FontWeight.w400), width: 60),
+          _td(_text('${i + 1}', align: TextAlign.center, color: const Color(0xFF6B7271)), width: 34),
+          _td(_text(d.namaBrng, weight: FontWeight.w500)),
+          _td(_text(d.kandungan.isEmpty ? '-' : d.kandungan, align: TextAlign.center), width: 88),
+          _td(_text(_fmtNum(d.jml), align: TextAlign.center, weight: FontWeight.w600), width: 66),
+          _td(_text(d.kodeSat, align: TextAlign.center, color: const Color(0xFF6B7271)), width: 60),
+          _td(_text('${stok == null ? '-' : _fmtNum(stok)}${stokKurang ? ' !' : ''}', align: TextAlign.center, color: stokKurang ? kKitRed : const Color(0xFF374151), weight: stokKurang ? FontWeight.w700 : FontWeight.w400), width: 66),
           _td(_trashButton(() => setState(() => rac.detail.removeAt(i))), width: 40),
         ],
       ),
@@ -1213,33 +1180,34 @@ class _ResepInputPanelState extends State<_ResepInputPanel> {
   }
 }
 
-// Modal kecil input obat DITENGAHKAN PERSIS DI DALAM panel Resep (separuh
-// kanan layar), bukan di tengah layar penuh — sama dgn web. Caranya:
-// separuh kiri layar dijadikan inset, lalu dialog ditengahkan di sisanya
-// (Alignment saja tidak cukup: pusat dialog ikut bergeser selebar dialog).
-EdgeInsets _panelDialogInsets(BuildContext context) => EdgeInsets.fromLTRB(MediaQuery.sizeOf(context).width / 2 + 16, 16, 16, 16);
+InputDecoration _dialogDeco({String? hint}) => kitDeco(hint: hint);
 
-InputDecoration _dialogDeco({String? hint}) => InputDecoration(
-      hintText: hint,
-      hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF9CA3AF)),
-      isDense: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(4)),
-    );
+Widget _dialogLabel(String text, {bool required = false}) => KitLabel(text, required: required);
 
-Widget _dialogLabel(String text, {bool required = false}) => Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Text.rich(
-        TextSpan(text: text, children: [if (required) const TextSpan(text: ' *', style: TextStyle(color: Color(0xFFDC2626)))]),
-        style: const TextStyle(fontSize: 12, color: Color(0xFF374151)),
-      ),
-    );
-
-Widget _dialogButton(String label, Color color, VoidCallback onPressed) => ElevatedButton(
-      onPressed: onPressed,
-      style: ElevatedButton.styleFrom(backgroundColor: color, foregroundColor: Colors.white, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)), padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13), minimumSize: Size.zero),
-      child: Text(label, style: const TextStyle(fontSize: 13)),
-    );
+Widget _dialogButton(String label, Color color, VoidCallback onPressed, {bool outlined = false}) => outlined
+    ? OutlinedButton(
+        onPressed: onPressed,
+        style: OutlinedButton.styleFrom(
+          foregroundColor: color,
+          side: BorderSide(color: color),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+          minimumSize: const Size(0, 44),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+        ),
+        child: Text(label, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+      )
+    : ElevatedButton(
+        onPressed: onPressed,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: color,
+          foregroundColor: Colors.white,
+          elevation: 0,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+          minimumSize: const Size(0, 44),
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+        ),
+        child: Text(label, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+      );
 
 /// Modal Input Obat Non Racikan — muncul begitu obat dipilih dari hasil
 /// cari: Jumlah (wajib, 1..stok) + Aturan Pakai (kosong -> default
@@ -1306,24 +1274,25 @@ class _ObatNonRacikanDialogState extends State<_ObatNonRacikanDialog> {
   @override
   Widget build(BuildContext context) {
     return Dialog(
-      insetPadding: _panelDialogInsets(context),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 560),
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(widget.namaBrng, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF111827))),
-              Text('Stok: ${_fmtNum(widget.stok)} ${widget.kodeSat}', style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280))),
-              const SizedBox(height: 12),
+              Text(widget.namaBrng, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: kText)),
+              const SizedBox(height: 2),
+              Text('Stok: ${_fmtNum(widget.stok)} ${widget.kodeSat}', style: const TextStyle(fontSize: 13, color: kTextMuted)),
+              const SizedBox(height: 16),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   SizedBox(
-                    width: 100,
+                    width: 110,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -1335,28 +1304,33 @@ class _ObatNonRacikanDialogState extends State<_ObatNonRacikanDialog> {
                           onChanged: (v) => setState(() => _error = _validate(v)),
                           onSubmitted: (_) => _confirm(),
                           decoration: _dialogDeco(),
-                          style: const TextStyle(fontSize: 13),
+                          style: const TextStyle(fontSize: 15, color: kText),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         _dialogLabel('Aturan Pakai'),
-                        _HistoryField(controller: _aturanPakai, focusNode: _aturanPakaiFocus, history: _aturanPakaiHistory, onSubmitted: (_) => _confirm(), decoration: _dialogDeco(hint: _kAturanPakaiDefault), style: const TextStyle(fontSize: 13)),
+                        _HistoryField(controller: _aturanPakai, focusNode: _aturanPakaiFocus, history: _aturanPakaiHistory, onSubmitted: (_) => _confirm(), decoration: _dialogDeco(hint: _kAturanPakaiDefault), style: const TextStyle(fontSize: 15, color: kText)),
                       ],
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  _dialogButton('Tambah', _kGreen, _confirm),
-                  const SizedBox(width: 4),
-                  _dialogButton('Batal', const Color(0xFF6B7280), () => Navigator.of(context).pop()),
                 ],
               ),
-              if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: const TextStyle(fontSize: 12, color: Color(0xFFDC2626)))),
+              if (_error != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_error!, style: const TextStyle(fontSize: 13, color: kKitRed))),
+              const SizedBox(height: 18),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  _dialogButton('Batal', const Color(0xFF6B7280), () => Navigator.of(context).pop(), outlined: true),
+                  const SizedBox(width: 8),
+                  _dialogButton('Tambah', _kGreen, _confirm),
+                ],
+              ),
             ],
           ),
         ),
@@ -1438,22 +1412,23 @@ class _ObatRacikanDialogState extends State<_ObatRacikanDialog> {
   @override
   Widget build(BuildContext context) {
     return Dialog(
-      insetPadding: _panelDialogInsets(context),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 480),
+        constraints: const BoxConstraints(maxWidth: 520),
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(widget.namaBrng, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF111827))),
+              Text(widget.namaBrng, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: kText)),
+              const SizedBox(height: 2),
               Text(
                 'Stok: ${_fmtNum(widget.stok)} ${widget.kodeSat}${widget.kapasitas.isEmpty ? '' : ' · Kapasitas: ${widget.kapasitas}'}',
-                style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+                style: const TextStyle(fontSize: 13, color: kTextMuted),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
@@ -1462,11 +1437,11 @@ class _ObatRacikanDialogState extends State<_ObatRacikanDialog> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         _dialogLabel('Kandungan'),
-                        TextField(controller: _kandungan, autofocus: true, onChanged: _onKandungan, onSubmitted: (_) => _confirm(), decoration: _dialogDeco(hint: '200 atau 2/3'), style: const TextStyle(fontSize: 13)),
+                        TextField(controller: _kandungan, autofocus: true, onChanged: _onKandungan, onSubmitted: (_) => _confirm(), decoration: _dialogDeco(hint: '200 atau 2/3'), style: const TextStyle(fontSize: 15, color: kText)),
                       ],
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1478,23 +1453,28 @@ class _ObatRacikanDialogState extends State<_ObatRacikanDialog> {
                           onChanged: _onJml,
                           onSubmitted: (_) => _confirm(),
                           decoration: _dialogDeco(hint: '4 / 5 dst'),
-                          style: const TextStyle(fontSize: 13),
+                          style: const TextStyle(fontSize: 15, color: kText),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  _dialogButton('Tambah', _kGreen, _confirm),
-                  const SizedBox(width: 4),
-                  _dialogButton('Batal', const Color(0xFF6B7280), () => Navigator.of(context).pop()),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               const Text(
                 'Isi salah satu saja — Kandungan untuk hitung Jumlah otomatis, atau Jumlah (mis. 4 tablet) untuk hitung balik Kandungan-nya.',
-                style: TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+                style: TextStyle(fontSize: 12.5, color: kTextMuted),
               ),
-              if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: const TextStyle(fontSize: 12, color: Color(0xFFDC2626)))),
+              if (_error != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_error!, style: const TextStyle(fontSize: 13, color: kKitRed))),
+              const SizedBox(height: 18),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  _dialogButton('Batal', const Color(0xFF6B7280), () => Navigator.of(context).pop(), outlined: true),
+                  const SizedBox(width: 8),
+                  _dialogButton('Tambah', _kGreen, _confirm),
+                ],
+              ),
             ],
           ),
         ),
@@ -1503,90 +1483,50 @@ class _ObatRacikanDialogState extends State<_ObatRacikanDialog> {
   }
 }
 
-/// Panel geser dari KIRI selebar 50% layar — berdampingan dgn panel Resep
-/// di kanan (barrier transparan spy panel Resep tetap terlihat jelas),
-/// dipakai Riwayat Resep & Template Resep. Sama pola dgn web.
+/// Modal tengah bergaya sama dgn modal Input Resep/Tindakan (showModalInput),
+/// dipakai Riwayat Resep & Template Resep Racikan.
 Future<T?> _showLeftPanel<T>(BuildContext context, Widget child) {
-  return showGeneralDialog<T>(
-    context: context,
-    barrierDismissible: true,
-    barrierLabel: 'Tutup',
-    barrierColor: Colors.transparent,
-    transitionDuration: const Duration(milliseconds: 300),
-    pageBuilder: (context, _, __) => Align(
-      alignment: Alignment.centerLeft,
-      child: FractionallySizedBox(widthFactor: 0.5, heightFactor: 1, child: Material(color: Colors.white, elevation: 12, child: SafeArea(top: false, child: child))),
-    ),
-    transitionBuilder: (context, anim, __, child) => SlideTransition(
-      position: Tween<Offset>(begin: const Offset(-1, 0), end: Offset.zero).animate(CurvedAnimation(parent: anim, curve: Curves.easeOut)),
-      child: child,
-    ),
-  );
+  return showModalInput<T>(context, label: 'Resep', builder: (_) => child);
 }
 
-Widget _leftPanelHeader(BuildContext context, String title, {String subtitle = ''}) => _navbarTosca(context, title: title, subtitle: subtitle);
-
-/// Navbar tosca panel/modal resep — sama gaya dgn navbar layar pasien:
-/// latar tosca menutup status bar, avatar putih, judul putih tebal, pil
-/// info putih, tombol tutup putih di kanan.
-Widget _navbarTosca(BuildContext context, {required String title, String subtitle = '', Widget? trailing}) {
-  final top = MediaQuery.of(context).padding.top;
-  // Tinggi isi TETAP 60 (+ status bar) — sama persis dgn navbar layar
-  // pemeriksaan (_NavbarRalan / _NavbarPasien: height 60).
-  return Container(
-    color: kPrimary,
-    height: top + 60,
-    padding: EdgeInsets.fromLTRB(16, top, 12, 0),
-    child: Row(
-      children: [
-        Container(
-          width: 40,
-          height: 40,
-          decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-          child: const Icon(Icons.person, size: 24, color: kPrimaryDark),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Colors.white)),
-              if (subtitle.isNotEmpty) ...[
-                const SizedBox(height: 3),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(999)),
-                  child: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: kText)),
-                ),
-              ],
-            ],
+Widget _leftPanelHeader(BuildContext context, String title, {String subtitle = ''}) => Container(
+      height: 60,
+      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: _kBorder))),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(width: 8),
+          IconButton(
+            tooltip: 'Tutup',
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.close, size: 26, color: kText),
           ),
-        ),
-        if (trailing != null) ...[const SizedBox(width: 8), trailing],
-        const SizedBox(width: 4),
-        IconButton(
-          tooltip: 'Tutup',
-          onPressed: () => Navigator.of(context).pop(),
-          icon: const Icon(Icons.close, color: Colors.white, size: 24),
-        ),
-      ],
-    ),
-  );
-}
+          const SizedBox(width: 4),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: kText)),
+                if (subtitle.isNotEmpty)
+                  Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: kTextMuted)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+        ],
+      ),
+    );
 
 Widget _leftPanelEmpty(String title, String subtitle) => Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 48),
-      decoration: BoxDecoration(color: Colors.white, border: Border.all(color: _kInputBorder), borderRadius: BorderRadius.circular(12)),
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 36),
+      decoration: BoxDecoration(color: Colors.white, border: Border.all(color: _kInputBorder), borderRadius: BorderRadius.circular(6)),
       child: Column(
         children: [
-          const Icon(Icons.check_circle_outline, size: 32, color: Color(0xFF9CA3AF)),
-          const SizedBox(height: 10),
-          Text(title, style: const TextStyle(fontSize: 12, color: Color(0xFF374151))),
+          Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: kText)),
           const SizedBox(height: 6),
-          Text(subtitle, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280))),
+          Text(subtitle, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13.5, color: kTextMuted)),
         ],
       ),
     );
@@ -1831,26 +1771,35 @@ class _NamaTemplateDialogState extends State<_NamaTemplateDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      insetPadding: _panelDialogInsets(context),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      title: const Text('Jadikan Template Resep', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-      content: SizedBox(
-        width: 360,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _dialogLabel('Nama Template'),
-            TextField(controller: _nama, autofocus: true, onSubmitted: (_) => _confirm(), decoration: _dialogDeco(hint: 'mis. Puyer Batuk Anak'), style: const TextStyle(fontSize: 13)),
-            if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: const TextStyle(fontSize: 12, color: Color(0xFFDC2626)))),
-          ],
+    return Dialog(
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Jadikan Template Resep', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: kText)),
+              const SizedBox(height: 16),
+              _dialogLabel('Nama Template', required: true),
+              TextField(controller: _nama, autofocus: true, onSubmitted: (_) => _confirm(), decoration: _dialogDeco(hint: 'mis. Puyer Batuk Anak'), style: const TextStyle(fontSize: 15, color: kText)),
+              if (_error != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_error!, style: const TextStyle(fontSize: 13, color: kKitRed))),
+              const SizedBox(height: 18),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  _dialogButton('Batal', const Color(0xFF6B7280), () => Navigator.of(context).pop(), outlined: true),
+                  const SizedBox(width: 8),
+                  _dialogButton('Simpan', _kGreen, _confirm),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
-      actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Batal')),
-        TextButton(onPressed: _confirm, child: const Text('Simpan')),
-      ],
     );
   }
 }

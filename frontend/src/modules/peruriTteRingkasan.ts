@@ -1,27 +1,96 @@
 import Swal from 'sweetalert2';
 import { buildDokumenPasienPdf } from './peruriDokumenPasienPdf';
+import { buildTriasePdfUntukTtd } from '../utils/triaseIgdPdf';
+import { buildAwalMedisPdfUntukTtd } from '../utils/awalMedisIgdPdf';
 import { getCurrentUserNip } from '../utils/currentUser';
 
-// peruriTteRingkasan.ts — alur TTE Peruri utk "Ringkasan Perawatan Pasien"
-// dari submenu Peruri "Lihat Dokumen / Perlu Diproses". Langkah & pesan
-// error PERSIS alur handleTandaTangan / handleDownloadDokumen di
-// ModalHasilLabPK.tsx (yg sudah jalan di production):
+// peruriTteRingkasan.ts — alur TTE Peruri utk dokumen di submenu Peruri
+// "Lihat Dokumen / Perlu Diproses" (Ringkasan Perawatan, Triase IGD, dan
+// Awal Medis IGD). Langkah & pesan error PERSIS alur handleTandaTangan /
+// handleDownloadDokumen di ModalHasilLabPK.tsx (yg sudah jalan di production):
 //   Send Document (+SIGN_BOX dari tag "#A#") → tracking "Belum"
 //   → sesi OTP masih aktif (24 jam)? kalau tidak: Get OTP → input → Validate
-//   → Signing → tracking "Sudah".
-// Satu dokumen per pasien PER DOKTER (pasien ranap dgn >1 DPJP bisa
-// ditandatangani masing2 DPJP) — lihat namaDokumenRingkasan.
+//   → Signing → tracking "Sudah" → simpan otomatis ke Berkas Rawat.
+
+export type JenisDokumenPerluDiproses = 'Ringkasan Perawatan' | 'Triase IGD' | 'Awal Medis IGD';
 
 export type RingkasanTarget = {
   no_rawat: string;
   kd_dokter: string;
   nm_dokter: string;
   nm_pasien: string;
+  jenis_dokumen?: JenisDokumenPerluDiproses;
+  triase_jenis?: 'primer' | 'sekunder' | '';
+  no_rkm_medis?: string;
+  tgl_lahir?: string;
+  jk?: string;
+  umur?: string;
 };
 
 // HARUS sama persis dgn namaDok di backend/peruri_perlu_diproses_handler.go.
 export const namaDokumenRingkasan = (t: Pick<RingkasanTarget, 'no_rawat' | 'kd_dokter'>) =>
   `Ringkasan_Perawatan_${t.no_rawat.replace(/\//g, '')}_${t.kd_dokter}.pdf`;
+
+// namaDokumenTarget — nama file yang dikirim ke Peruri & dicatat di
+// tracking_dokumen_ttd, DISESUAIKAN dgn penamaan SIMRS Khanza Desktop:
+//   - Triase IGD     → Triase_<no_rawat_underscore>.pdf
+//   - Awal Medis IGD → Penilaian_IGD_<no_rawat_underscore>.pdf
+//   - Ringkasan      → Ringkasan_Perawatan_<no_rawat_tanpa_slash>_<kd_dokter>.pdf
+export const namaDokumenTarget = (t: Pick<RingkasanTarget, 'no_rawat' | 'kd_dokter' | 'jenis_dokumen'>) => {
+  if (t.jenis_dokumen === 'Triase IGD') return `Triase_${t.no_rawat.replace(/\//g, '_')}.pdf`;
+  if (t.jenis_dokumen === 'Awal Medis IGD') return `Penilaian_IGD_${t.no_rawat.replace(/\//g, '_')}.pdf`;
+  return namaDokumenRingkasan(t);
+};
+
+// opsiSimpanTarget — prefix file fisik di webapps/berkasrawat/pages/upload,
+// DISESUAIKAN dgn berkas_klaim_tte_handler.go (jenisBerkasKlaim Khanza Desktop):
+//   - Triase IGD     → Triase_<no_rawat_underscore>_signed.pdf
+//   - Awal Medis IGD → Awal_Medis_IGD_<no_rawat_underscore>_signed.pdf
+//   - Ringkasan      → RiwayatPerawatan_<no_rawat_underscore>_signed.pdf
+export const opsiSimpanTarget = (t: Pick<RingkasanTarget, 'no_rawat' | 'kd_dokter' | 'jenis_dokumen'>): OpsiSimpanBerkas => {
+  if (t.jenis_dokumen === 'Triase IGD') return { no_rawat: t.no_rawat, no_order: '', prefix: 'Triase_' };
+  if (t.jenis_dokumen === 'Awal Medis IGD') return { no_rawat: t.no_rawat, no_order: '', prefix: 'Awal_Medis_IGD_' };
+  return opsiSimpanRingkasan(t);
+};
+
+export async function buildPdfTarget(t: RingkasanTarget): Promise<{ pdfBytes: Uint8Array; signBox: SignBoxTte }> {
+  const patientInfo = {
+    no_rkm_medis: t.no_rkm_medis || '',
+    nm_pasien: t.nm_pasien || '',
+    jk: t.jk || '',
+    tgl_lahir: t.tgl_lahir || '',
+    umur: t.umur || '',
+    no_rawat: t.no_rawat,
+  };
+
+  if (t.jenis_dokumen === 'Triase IGD') {
+    const res = await fetch(`/api/triase-igd/${encodeURIComponent(t.no_rawat)}`);
+    if (!res.ok) throw new Error('Gagal memuat data Triase IGD pasien ini.');
+    const data = await res.json();
+    const jalur: 'primer' | 'sekunder' =
+      t.triase_jenis === 'primer' ? 'primer'
+        : t.triase_jenis === 'sekunder' ? 'sekunder'
+          : data?.triase_primer ? 'primer' : 'sekunder';
+    const jenisData = jalur === 'primer' ? (data?.triase_primer || data?.triase_sekunder) : (data?.triase_sekunder || data?.triase_primer);
+    const actualJalur: 'primer' | 'sekunder' = jenisData === data?.triase_primer ? 'primer' : 'sekunder';
+    if (!jenisData) throw new Error('Data Triase IGD tidak ditemukan untuk kunjungan ini.');
+    const { pdfBytes, signBox } = await buildTriasePdfUntukTtd(actualJalur, jenisData, patientInfo);
+    return { pdfBytes, signBox };
+  }
+
+  if (t.jenis_dokumen === 'Awal Medis IGD') {
+    const res = await fetch(`/api/asuhan-medis-igd/${encodeURIComponent(t.no_rawat)}`);
+    if (!res.ok) throw new Error('Gagal memuat data Awal Medis IGD pasien ini.');
+    const list = await res.json();
+    const arr = Array.isArray(list) ? list : [];
+    const item = arr.find((x: any) => x?.kd_dokter === t.kd_dokter) || arr[0];
+    if (!item) throw new Error('Data Penilaian Awal Medis IGD tidak ditemukan untuk kunjungan ini.');
+    const { pdfBytes, signBox } = await buildAwalMedisPdfUntukTtd(item, patientInfo);
+    return { pdfBytes, signBox };
+  }
+
+  return buildDokumenPasienPdf(t.no_rawat, { namaPengesah: t.nm_dokter });
+}
 
 const PERURI_SIGNING_ERROR_MAP: Record<string, string> = {
   '01': 'OTP tidak valid/gagal. Silakan klik Tanda Tangan lagi dan masukkan OTP baru.',
@@ -113,11 +182,16 @@ const showOtpDialog = async (email: string, onResend: () => Promise<void>): Prom
 const getEmailDokter = async (t: RingkasanTarget): Promise<string> => {
   const res = await fetch(`/api/dokter/${encodeURIComponent(t.kd_dokter)}/email`);
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || 'Data dokter tidak ditemukan');
-  if (!data.email) {
-    throw new Error(`Email dokter penanggung jawab (${t.nm_dokter || data.nm_dokter || t.kd_dokter}) belum diisi. Hubungi admin untuk menambahkan email di data dokter.`);
-  }
-  return data.email as string;
+  if (res.ok && data.email) return data.email as string;
+
+  // Fallback ke /api/pegawai/:nik/email (petugas/perawat IGD yg mengisi triase
+  // bisa tercatat di tabel petugas/pegawai, bukan dokter).
+  const resPeg = await fetch(`/api/pegawai/${encodeURIComponent(t.kd_dokter)}/email`);
+  const dataPeg = await resPeg.json().catch(() => ({}));
+  if (resPeg.ok && dataPeg.email) return dataPeg.email as string;
+
+  const nama = t.nm_dokter || data.nm_dokter || dataPeg.nama || t.kd_dokter;
+  throw new Error(`Email penanggung jawab (${nama}) belum diisi. Hubungi admin untuk menambahkan email di data dokter/petugas.`);
 };
 
 // pastikanSesiOtp — sesi OTP Peruri berlaku 24 jam per email dokter
@@ -190,12 +264,13 @@ async function pastikanSesiOtp(kd: string, email: string): Promise<'aktif' | 'ba
 // berikutnya PASTI ikut gagal, jadi proses dihentikan.
 const isErrorSesi = (msg: string) => /^\[(01|4026)\]/.test(msg) || /sesi otp|otp|session|expired/i.test(msg);
 
-// kirimDanTandaTangan — 1 dokumen: buat PDF → Send Document → tracking
-// "Belum" → Signing → tracking "Sudah". TANPA dialog (dipakai mode satuan
-// & massal); gagal → throw Error dgn pesan yg sudah diterjemahkan.
+// kirimDanTandaTangan — 1 dokumen (Ringkasan Perawatan / Triase IGD / Awal
+// Medis IGD): buat PDF → Send Document → tracking "Belum" → Signing →
+// tracking "Sudah". TANPA dialog (dipakai mode satuan & massal); gagal →
+// throw Error dgn pesan yg sudah diterjemahkan.
 async function kirimDanTandaTangan(t: RingkasanTarget, email: string): Promise<string> {
-  const { pdfBytes, signBox } = await buildDokumenPasienPdf(t.no_rawat, { namaPengesah: t.nm_dokter });
-  return kirimPdfDanTandaTangan(pdfBytes, signBox, namaDokumenRingkasan(t), t.no_rawat, email);
+  const { pdfBytes, signBox } = await buildPdfTarget(t);
+  return kirimPdfDanTandaTangan(pdfBytes, signBox, namaDokumenTarget(t), t.no_rawat, email);
 }
 
 type SignBoxTte = { lowerLeftX: number; lowerLeftY: number; upperRightX: number; upperRightY: number; page: string };
@@ -298,7 +373,7 @@ export async function inputUlangOtp(dokter: Pick<RingkasanTarget, 'kd_dokter' | 
 // Tidak pernah throw: balikin '' kalau tersimpan, atau alasan gagalnya
 // (tanda tangan TETAP sah; bisa diulang lewat Unduh di submenu Selesai).
 async function simpanBerkasSetelahTtd(t: RingkasanTarget, orderId: string): Promise<string> {
-  return simpanBerkasOtomatis(opsiSimpanRingkasan(t), orderId);
+  return simpanBerkasOtomatis(opsiSimpanTarget(t), orderId);
 }
 
 async function simpanBerkasOtomatis(opsi: OpsiSimpanBerkas, orderId: string): Promise<string> {
@@ -332,12 +407,13 @@ async function simpanBerkasOtomatis(opsi: OpsiSimpanBerkas, orderId: string): Pr
 // sbg order baru; versi lama tetap ada di Peruri, Selesai cuma menampilkan
 // yg terbaru.
 export async function tandaTanganRingkasan(t: RingkasanTarget, ulang = false): Promise<boolean> {
+  const labelDok = t.jenis_dokumen || 'Ringkasan Perawatan';
   const konfirmasi = await Swal.fire({
     icon: 'question',
     title: ulang ? 'Tanda Tangan Ulang?' : 'Tanda Tangan Dokumen?',
     html: ulang
-      ? `Ringkasan Perawatan <b>${escapeHtml(t.nm_pasien)}</b> (${escapeHtml(t.no_rawat)}) sudah pernah ditandatangani.<br/>Dokumen akan <b>dibuat ulang dari data terbaru</b>, dikirim ke Peruri, dan ditandatangani lagi oleh <b>${escapeHtml(t.nm_dokter)}</b>.`
-      : `Ringkasan Perawatan <b>${escapeHtml(t.nm_pasien)}</b> (${escapeHtml(t.no_rawat)})<br/>akan dikirim ke Peruri dan ditandatangani oleh <b>${escapeHtml(t.nm_dokter)}</b>.`,
+      ? `${escapeHtml(labelDok)} <b>${escapeHtml(t.nm_pasien)}</b> (${escapeHtml(t.no_rawat)}) sudah pernah ditandatangani.<br/>Dokumen akan <b>dibuat ulang dari data terbaru</b>, dikirim ke Peruri, dan ditandatangani lagi oleh <b>${escapeHtml(t.nm_dokter)}</b>.`
+      : `${escapeHtml(labelDok)} <b>${escapeHtml(t.nm_pasien)}</b> (${escapeHtml(t.no_rawat)})<br/>akan dikirim ke Peruri dan ditandatangani oleh <b>${escapeHtml(t.nm_dokter)}</b>.`,
     showCancelButton: true,
     confirmButtonText: 'Lanjutkan',
     cancelButtonText: 'Batal',
@@ -362,7 +438,7 @@ export async function tandaTanganRingkasan(t: RingkasanTarget, ulang = false): P
     await Swal.fire({
       icon: gagalSimpan ? 'warning' : 'success',
       title: gagalSimpan ? 'Ditandatangani, tapi belum tersimpan' : 'Berhasil ditandatangani',
-      html: `Ringkasan Perawatan berhasil ditandatangani oleh <b>${escapeHtml(t.nm_dokter)}</b> (${escapeHtml(email)}).<br/>Order ID: <b>${escapeHtml(orderId)}</b>`
+      html: `${escapeHtml(labelDok)} berhasil ditandatangani oleh <b>${escapeHtml(t.nm_dokter)}</b> (${escapeHtml(email)}).<br/>Order ID: <b>${escapeHtml(orderId)}</b>`
         + (gagalSimpan
           ? `<div style="margin-top:8px;color:#92400e;">Gagal otomatis tersimpan ke Berkas Rawat: ${escapeHtml(gagalSimpan)}.<br/>Simpan ulang lewat tombol <b>Unduh</b> di submenu Selesai.</div>`
           : '<br/>Dokumen otomatis tersimpan ke <b>Berkas Rawat</b>.')
@@ -390,10 +466,12 @@ export async function tandaTanganRingkasanMassal(targets: RingkasanTarget[], onB
     return;
   }
 
+  const jenisUnik = Array.from(new Set(targets.map((t) => t.jenis_dokumen || 'Ringkasan Perawatan')));
+  const labelMassal = jenisUnik.length === 1 ? jenisUnik[0] : 'dokumen';
   const konfirmasi = await Swal.fire({
     icon: 'question',
     title: `Tanda Tangan ${ulang ? 'Ulang ' : ''}${targets.length} Dokumen?`,
-    html: `<b>${targets.length}</b> Ringkasan Perawatan akan ${ulang ? '<b>dibuat ulang dari data terbaru</b>, ' : ''}dikirim ke Peruri dan ditandatangani oleh <b>${escapeHtml(dokter.nm_dokter)}</b>.<br/><small style="color:#6b7280;">Cukup 1x OTP untuk semua dokumen.</small>`,
+    html: `<b>${targets.length}</b> ${escapeHtml(labelMassal)} akan ${ulang ? '<b>dibuat ulang dari data terbaru</b>, ' : ''}dikirim ke Peruri dan ditandatangani oleh <b>${escapeHtml(dokter.nm_dokter)}</b>.<br/><small style="color:#6b7280;">Cukup 1x OTP untuk semua dokumen.</small>`,
     showCancelButton: true,
     confirmButtonText: 'Lanjutkan',
     cancelButtonText: 'Batal',

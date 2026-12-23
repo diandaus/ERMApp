@@ -25,12 +25,6 @@ export const RawatJalanView: React.FC<RawatJalanViewProps> = ({ onSelectPatient,
   // alih-alih diam-diam bocor menampilkan pasien dokter lain.
   const isDokterLocked = user.role === 'dokter';
   const lockedKdDokter = user.kd_dokter || '';
-  const [activeTab, setActiveTab] = React.useState<'poli-today' | 'rujukan-internal'>('poli-today');
-  const [poliToday, setPoliToday] = React.useState<any[]>([]);
-  const [rujukanInternal, setRujukanInternal] = React.useState<any[]>([]);
-  const [loading, setLoading] = React.useState<boolean>(false);
-  const [error, setError] = React.useState<string | null>(null);
-
   // Helper function untuk format tanggal lokal (WIB)
   const getLocalDateString = (date: Date = new Date()): string => {
     const year = date.getFullYear();
@@ -39,17 +33,69 @@ export const RawatJalanView: React.FC<RawatJalanViewProps> = ({ onSelectPatient,
     return `${year}-${month}-${day}`;
   };
 
-  const [tglDari, setTglDari] = React.useState<string>(getLocalDateString());
-  const [tglSampai, setTglSampai] = React.useState<string>(getLocalDateString());
-  const [searchText, setSearchText] = React.useState<string>('');
+  // Simpan filter di sessionStorage per user agar tidak tereset saat buka
+  // Pemeriksaan lalu klik Kembali atau pindah menu. Jika berganti hari
+  // (savedOnDate !== hari ini), rentang tanggal otomatis kembali ke hari ini.
+  const filterStorageKey = `erm_rawat_jalan_filter_v1:${user.username || 'default'}`;
+  const savedFilter = React.useMemo(() => {
+    const today = getLocalDateString();
+    try {
+      const raw = window.sessionStorage.getItem(filterStorageKey);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return null;
+      const isSameDay = parsed.savedOnDate === today;
+      return {
+        activeTab: parsed.activeTab === 'rujukan-internal' ? 'rujukan-internal' as const : 'poli-today' as const,
+        tglDari: isSameDay && typeof parsed.tglDari === 'string' && parsed.tglDari ? parsed.tglDari : today,
+        tglSampai: isSameDay && typeof parsed.tglSampai === 'string' && parsed.tglSampai ? parsed.tglSampai : today,
+        searchText: typeof parsed.searchText === 'string' ? parsed.searchText : '',
+        filterPoli: typeof parsed.filterPoli === 'string' ? parsed.filterPoli : '',
+        filterDokter: typeof parsed.filterDokter === 'string' ? parsed.filterDokter : '',
+      };
+    } catch {
+      return null;
+    }
+  }, [filterStorageKey]);
+
+  const [activeTab, setActiveTab] = React.useState<'poli-today' | 'rujukan-internal'>(
+    () => savedFilter?.activeTab ?? 'poli-today'
+  );
+  const [poliToday, setPoliToday] = React.useState<any[]>([]);
+  const [rujukanInternal, setRujukanInternal] = React.useState<any[]>([]);
+  const [loading, setLoading] = React.useState<boolean>(false);
+  const [error, setError] = React.useState<string | null>(null);
+
+  const [tglDari, setTglDari] = React.useState<string>(() => savedFilter?.tglDari ?? getLocalDateString());
+  const [tglSampai, setTglSampai] = React.useState<string>(() => savedFilter?.tglSampai ?? getLocalDateString());
+  const [searchText, setSearchText] = React.useState<string>(() => savedFilter?.searchText ?? '');
   const [showFilterDropdown, setShowFilterDropdown] = React.useState<boolean>(false);
 
   // Filter Poliklinik & Dokter — opsi diambil dari endpoint master yang
   // sudah ada (/api/pendaftaran/poli, /api/dokter), difilter di sisi
   // klien berdasarkan kd_poli/kd_dokter yang sudah ada di respons
   // poli-today & rujukan-internal.
-  const [filterPoli, setFilterPoli] = React.useState<string>('');
-  const [filterDokter, setFilterDokter] = React.useState<string>('');
+  const [filterPoli, setFilterPoli] = React.useState<string>(() => savedFilter?.filterPoli ?? '');
+  const [filterDokter, setFilterDokter] = React.useState<string>(() => savedFilter?.filterDokter ?? '');
+
+  React.useEffect(() => {
+    try {
+      window.sessionStorage.setItem(
+        filterStorageKey,
+        JSON.stringify({
+          activeTab,
+          tglDari,
+          tglSampai,
+          searchText,
+          filterPoli,
+          filterDokter,
+          savedOnDate: getLocalDateString(),
+        })
+      );
+    } catch {
+      // Abaikan jika storage penuh / mode private
+    }
+  }, [filterStorageKey, activeTab, tglDari, tglSampai, searchText, filterPoli, filterDokter]);
   const [poliOptions, setPoliOptions] = React.useState<{ kd_poli: string; nm_poli: string }[]>([]);
   const [dokterOptions, setDokterOptions] = React.useState<{ kd_dokter: string; nm_dokter: string }[]>([]);
 
