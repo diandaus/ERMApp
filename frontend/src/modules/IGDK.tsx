@@ -42,6 +42,11 @@ export type Patient = {
   status_bayar: string;
   no_sep: string | null;
   no_kartu: string | null;
+  tmp_lahir?: string;
+  tgl_lahir?: string;
+  alamat?: string;
+  gol_darah?: string;
+  pekerjaan?: string;
   // true = kunjungan IGD ini sudah lanjut Rawat Inap (backend getRegistrasiList).
   dirawat?: boolean;
 };

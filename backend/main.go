@@ -600,6 +600,11 @@ type RegistrasiPatient struct {
 	StatusBayar   string  `json:"status_bayar"`
 	NoSep         *string `json:"no_sep"`   // nullable
 	NoKartu       *string `json:"no_kartu"` // nullable — No. Kartu BPJS, cuma terisi kalau SEP kunjungan ini sudah pernah dibuat
+	TmpLahir      string  `json:"tmp_lahir"`
+	TglLahir      string  `json:"tgl_lahir"`
+	Alamat        string  `json:"alamat"`
+	GolDarah      string  `json:"gol_darah"`
+	Pekerjaan     string  `json:"pekerjaan"`
 	// Dirawat — kunjungan sudah lanjut Rawat Inap (status_lanjut Ranap / ada di kamar_inap).
 	Dirawat bool `json:"dirawat"`
 }
@@ -666,6 +671,11 @@ func getRegistrasiList(db *sql.DB) gin.HandlerFunc {
 					'' as status_bayar,
 					NULL as no_sep,
 					NULLIF(pasien.no_peserta, '') as no_kartu,
+					IFNULL(pasien.tmp_lahir, ''),
+					COALESCE(DATE_FORMAT(pasien.tgl_lahir, '%Y-%m-%d'), ''),
+					IFNULL(pasien.alamat, ''),
+					IFNULL(pasien.gol_darah, ''),
+					IFNULL(pasien.pekerjaan, ''),
 					(reg_periksa.status_lanjut = 'Ranap' OR EXISTS (SELECT 1 FROM kamar_inap ki WHERE ki.no_rawat = reg_periksa.no_rawat)) AS dirawat
 				FROM reg_periksa
 				INNER JOIN rujukan_internal_poli ON rujukan_internal_poli.no_rawat = reg_periksa.no_rawat
@@ -726,6 +736,11 @@ func getRegistrasiList(db *sql.DB) gin.HandlerFunc {
 					IFNULL(reg_periksa.status_bayar, ''),
 					bridging_sep.no_sep,
 					COALESCE(NULLIF(bridging_sep.no_kartu, ''), NULLIF(pasien.no_peserta, '')) as no_kartu,
+					IFNULL(pasien.tmp_lahir, ''),
+					COALESCE(DATE_FORMAT(pasien.tgl_lahir, '%Y-%m-%d'), ''),
+					IFNULL(pasien.alamat, ''),
+					IFNULL(pasien.gol_darah, ''),
+					IFNULL(pasien.pekerjaan, ''),
 					(reg_periksa.status_lanjut = 'Ranap' OR EXISTS (SELECT 1 FROM kamar_inap ki WHERE ki.no_rawat = reg_periksa.no_rawat)) AS dirawat
 				FROM reg_periksa
 				INNER JOIN dokter ON reg_periksa.kd_dokter = dokter.kd_dokter
@@ -780,7 +795,7 @@ func getRegistrasiList(db *sql.DB) gin.HandlerFunc {
 				&p.PngJawab, &p.NoTlp,
 				&p.Stts, &p.StatusPoli,
 				&p.KdPoli, &p.KdPj, &p.StatusBayar,
-				&p.NoSep, &p.NoKartu, &p.Dirawat,
+				&p.NoSep, &p.NoKartu, &p.TmpLahir, &p.TglLahir, &p.Alamat, &p.GolDarah, &p.Pekerjaan, &p.Dirawat,
 			)
 			if err != nil {
 				log.Printf("Error scan row registrasi: %v", err)

@@ -76,9 +76,9 @@ const InfoItem: React.FC<{
   highlight?: boolean;
   last?: boolean;
 }> = ({ label, value, highlight, last }) => (
-  <div style={{ padding: '7px 16px', borderBottom: last ? 'none' : '1px solid #f1f5f9' }}>
-    <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 2 }}>{label}</div>
-    <div style={{ fontSize: 12.5, color: highlight ? '#2E50B2' : '#111827', fontWeight: highlight ? 600 : 400, lineHeight: 1.4, wordBreak: 'break-word' }}>
+  <div style={{ padding: '6px 16px', borderBottom: last ? 'none' : '1px solid #f1f5f9' }}>
+    <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 1 }}>{label}</div>
+    <div style={{ fontSize: 12.5, color: highlight ? '#2E50B2' : '#111827', fontWeight: highlight ? 600 : 400, lineHeight: 1.35, wordBreak: 'break-word' }}>
       {value}
     </div>
   </div>
@@ -1275,7 +1275,11 @@ export const PemeriksaanIGDView: React.FC<PemeriksaanIGDProps> = ({ patient, onB
   const isPermanentSidebar = !useMediaQuery(1365);
 
   const tabStyle = (tab: TabKey): React.CSSProperties => ({
-    padding: '10px 20px', border: 'none',
+    height: '100%',
+    padding: '0 20px',
+    display: 'flex',
+    alignItems: 'center',
+    border: 'none',
     background: activeTab === tab ? '#e0f2fe' : 'transparent',
     borderBottom: activeTab === tab ? '3px solid #1AB1E5' : '3px solid transparent',
     color: activeTab === tab ? '#1AB1E5' : '#6b7280',
@@ -1283,6 +1287,7 @@ export const PemeriksaanIGDView: React.FC<PemeriksaanIGDProps> = ({ patient, onB
     fontWeight: 400,
     transition: 'all 0.2s',
     whiteSpace: 'nowrap', flexShrink: 0,
+    boxSizing: 'border-box',
   });
 
   const formatTgl = (tgl?: string) => {
@@ -1306,7 +1311,7 @@ export const PemeriksaanIGDView: React.FC<PemeriksaanIGDProps> = ({ patient, onB
       {/* Sidebar — permanen di >=1366px, drawer di bawah itu */}
       <aside style={{
         width: 272, background: '#ffffff', borderRight: '1px solid #e5e7eb',
-        display: 'flex', flexDirection: 'column', flexShrink: 0, overflow: 'auto', overscrollBehavior: 'none',
+        display: 'flex', flexDirection: 'column', flexShrink: 0, overflow: 'hidden', overscrollBehavior: 'none',
         ...(isPermanentSidebar
           ? { position: 'sticky' as const, top: 0, height: '100vh' }
           : {
@@ -1317,8 +1322,12 @@ export const PemeriksaanIGDView: React.FC<PemeriksaanIGDProps> = ({ patient, onB
               transition: 'transform 0.25s ease'
             })
       }}>
-        {/* Banner Pasien — flat cyan (#00B3EB) dengan badge jaminan hijau (#358F2D) */}
-        <div style={{ padding: '14px 16px', background: '#00B3EB', borderBottom: '1px solid #009fd1' }}>
+        {/* Banner Pasien — tinggi 94px pas sejajar dengan Header (52px) + Tab Bar (42px) */}
+        <div style={{
+          height: 94, boxSizing: 'border-box', flexShrink: 0,
+          padding: '10px 16px', background: '#00B3EB', borderBottom: '2px solid #009fd1',
+          display: 'flex', flexDirection: 'column', justifyContent: 'center',
+        }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
             <span style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.92)', fontWeight: 500 }}>
               RM {patient.no_rkm_medis}
@@ -1327,31 +1336,59 @@ export const PemeriksaanIGDView: React.FC<PemeriksaanIGDProps> = ({ patient, onB
               {patient.png_jawab || 'UMUM'}
             </span>
           </div>
-          <div style={{ fontSize: 15, fontWeight: 700, color: '#ffffff', marginTop: 6, lineHeight: 1.3, whiteSpace: 'normal', wordBreak: 'break-word' }}>
+          <div
+            title={patient.nm_pasien}
+            style={{
+              fontSize: 14.5, fontWeight: 700, color: '#ffffff', marginTop: 4, lineHeight: 1.25,
+              display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
+              wordBreak: 'break-word',
+            }}
+          >
             {patient.nm_pasien}
           </div>
-          <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.9)', marginTop: 3 }}>
+          <div style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.92)', marginTop: 3 }}>
             {patient.jk === 'L' ? 'Laki-laki' : patient.jk === 'P' ? 'Perempuan' : patient.jk || '-'}
             {patient.umur ? ` · ${patient.umur}` : ''}
           </div>
         </div>
 
-        {/* Informasi Kunjungan & Pasien — flat edge-to-edge dengan pembatas garis tipis */}
-        <div style={{ flex: 1 }}>
+        {/* Informasi Pasien & Kunjungan — flat edge-to-edge dengan pembatas garis tipis */}
+        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
           <div style={{ padding: '6px 16px', background: '#F5F6FA', borderBottom: '1px solid #e5e7eb', fontSize: 11.5, fontWeight: 600, color: '#2E50B2' }}>
+            Data Pasien
+          </div>
+          <InfoItem
+            label="Tempat & Tgl. Lahir"
+            value={(() => {
+              const tmp = patient.tmp_lahir && patient.tmp_lahir.trim() !== '-' ? patient.tmp_lahir.trim() : '';
+              const tgl = formatTgl(patient.tgl_lahir);
+              const tglValid = tgl !== '-' ? tgl : '';
+              if (tmp && tglValid) return `${tmp}, ${tglValid}`;
+              return tmp || tglValid || '-';
+            })()}
+          />
+          <InfoItem label="Alamat Pasien" value={patient.alamat && patient.alamat.trim() !== '-' ? patient.alamat : '-'} />
+          <InfoItem label="Golongan Darah" value={patient.gol_darah && patient.gol_darah !== '-' ? patient.gol_darah : '-'} />
+          <InfoItem label="Pekerjaan" value={patient.pekerjaan || '-'} />
+          <InfoItem
+            label="Nama Penanggung Jawab"
+            value={
+              patient.p_jawab && patient.p_jawab.trim() !== '-'
+                ? (patient.hubunganpj && patient.hubunganpj.trim() !== '-' ? `${patient.p_jawab} (${patient.hubunganpj})` : patient.p_jawab)
+                : '-'
+            }
+          />
+          <InfoItem label="Alamat Penanggung Jawab" value={patient.almt_pj || '-'} />
+          <InfoItem label="No. Telepon" value={patient.no_tlp || '-'} />
+          <InfoItem label="Cara Bayar" value={patient.png_jawab || '-'} last />
+
+          <div style={{ padding: '6px 16px', background: '#F5F6FA', borderTop: '1px solid #e5e7eb', borderBottom: '1px solid #e5e7eb', fontSize: 11.5, fontWeight: 600, color: '#2E50B2' }}>
             Kunjungan IGD
           </div>
           <InfoItem label="No. Rawat" value={patient.no_rawat} highlight />
           <InfoItem label="Masuk IGD" value={`${formatTgl(patient.tgl_registrasi)}${patient.jam_reg ? ` · ${patient.jam_reg}` : ''}`} />
           <InfoItem label="Dokter" value={patient.nm_dokter || '-'} />
           <InfoItem label="Status" value={patient.stts || '-'} last />
-
-          <div style={{ padding: '6px 16px', background: '#F5F6FA', borderTop: '1px solid #e5e7eb', borderBottom: '1px solid #e5e7eb', fontSize: 11.5, fontWeight: 600, color: '#2E50B2' }}>
-            Data Pasien
-          </div>
-          <InfoItem label="Cara Bayar" value={patient.png_jawab || '-'} />
-          <InfoItem label="Alamat Penanggung Jawab" value={patient.almt_pj || '-'} last={!patient.no_tlp} />
-          {patient.no_tlp && <InfoItem label="No. Telepon" value={patient.no_tlp} last />}
         </div>
 
         {/* Menu Aksi Lanjutan — docked di bagian bawah sidebar */}
@@ -1418,8 +1455,8 @@ export const PemeriksaanIGDView: React.FC<PemeriksaanIGDProps> = ({ patient, onB
           </button>
         </div>
 
-        {/* Tabs */}
-        <div style={{ display: 'flex', gap: 8, padding: '0 24px', borderBottom: '2px solid #e5e7eb', background: '#fff', flexShrink: 0, overflowX: 'auto', overscrollBehaviorX: 'contain' }}>
+        {/* Tabs — tinggi 42px agar Header (52px) + Tabs (42px) = 94px, sejajar dgn banner pasien */}
+        <div style={{ height: 42, boxSizing: 'border-box', display: 'flex', alignItems: 'stretch', gap: 8, padding: '0 24px', borderBottom: '2px solid #e5e7eb', background: '#fff', flexShrink: 0, overflowX: 'auto', overscrollBehaviorX: 'contain' }}>
           {TAB_ORDER.map((tab) => (
             <button key={tab} onClick={() => setActiveTab(tab)} style={tabStyle(tab)}>
               {TAB_LABELS[tab]}
