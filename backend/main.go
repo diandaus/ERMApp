@@ -4426,6 +4426,13 @@ func main() {
 	r.PUT("/api/booking-operasi/update", updateBookingOperasi(db))
 	r.PUT("/api/booking-operasi/edit", editBookingOperasi(db))
 	r.DELETE("/api/booking-operasi", deleteBookingOperasi(db))
+
+	// Laporan Anestesi (Kamar Operasi / OK)
+	r.GET("/api/laporan-anestesi-riwayat", getLaporanAnestesiRiwayat(db))
+	r.GET("/api/laporan-anestesi/*no_rawat", getLaporanAnestesiByNoRawat(db))
+	r.POST("/api/laporan-anestesi", createLaporanAnestesi(db))
+	r.PUT("/api/laporan-anestesi/:id", updateLaporanAnestesi(db))
+	r.DELETE("/api/laporan-anestesi/:id", deleteLaporanAnestesi(db))
 	r.GET("/api/display/jadwal-operasi", getDisplayJadwalOperasi(db))
 	r.GET("/api/display/informasi", getDisplayInformasi(db))
 

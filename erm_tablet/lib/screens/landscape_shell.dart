@@ -12,7 +12,7 @@ import 'poli_screen.dart';
 import 'ranap_table_screen.dart';
 import '../theme/app_theme.dart';
 
-const kSidebarGreen = kPrimary;
+Color get kSidebarGreen => kPrimary;
 const kSidebarBorder = kLine;
 const double _kSidebarWidth = 210;
 
@@ -325,12 +325,12 @@ class _TopBar extends StatelessWidget {
                 color: Colors.white, shape: BoxShape.circle),
             child: ClipOval(
               child: (instansi?.logoUrl ?? '').isEmpty
-                  ? const Icon(Icons.local_hospital,
+                  ? Icon(Icons.local_hospital,
                       color: kPrimaryDark, size: 22)
                   : Image.network(
                       instansi!.logoUrl,
                       fit: BoxFit.contain,
-                      errorBuilder: (_, __, ___) => const Icon(
+                      errorBuilder: (_, __, ___) => Icon(
                           Icons.local_hospital,
                           color: kPrimaryDark,
                           size: 22),
@@ -503,7 +503,7 @@ class _TopBar extends StatelessWidget {
                       height: 32,
                       decoration: const BoxDecoration(
                           color: Colors.white, shape: BoxShape.circle),
-                      child: const Icon(Icons.person,
+                      child: Icon(Icons.person,
                           size: 18, color: kPrimaryDark),
                     ),
                     const SizedBox(width: 4),

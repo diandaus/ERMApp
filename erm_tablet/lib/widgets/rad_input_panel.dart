@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../services/api_client.dart';
 import '../services/rad_service.dart';
+import '../theme/app_theme.dart';
 import 'modal_input_kit.dart';
 
 /// showRadInputPanel — modal "Permintaan Radiologi" (gaya modal Input
@@ -160,14 +161,14 @@ class _RadInputPanelState extends State<_RadInputPanel> {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   const KitLabel('Diagnosis Klinis', required: true),
-                  TextField(controller: _diagnosa, decoration: kitDeco(hint: 'Diagnosis klinis...'), style: const TextStyle(fontSize: 15)),
+                  TextField(controller: _diagnosa, decoration: kitDeco(hint: 'Diagnosis klinis...'), style: const TextStyle(fontSize: 14, color: kText)),
                 ]),
               ),
               const SizedBox(width: 16),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   const KitLabel('Informasi Tambahan'),
-                  TextField(controller: _info, decoration: kitDeco(hint: 'Opsional...'), style: const TextStyle(fontSize: 15)),
+                  TextField(controller: _info, decoration: kitDeco(hint: 'Opsional...'), style: const TextStyle(fontSize: 14, color: kText)),
                 ]),
               ),
             ]),
@@ -176,8 +177,8 @@ class _RadInputPanelState extends State<_RadInputPanel> {
             TextField(
               controller: _search,
               onChanged: _onSearch,
-              decoration: kitDeco(hint: 'Cari nama/kode pemeriksaan...', prefixIcon: const Icon(Icons.search, size: 16, color: kKitGreen)),
-              style: const TextStyle(fontSize: 15),
+              decoration: kitDeco(hint: 'Cari nama/kode pemeriksaan...', prefixIcon: const Icon(Icons.search_rounded, size: 18, color: kTextMuted)),
+              style: const TextStyle(fontSize: 14, color: kText),
             ),
             KitResultBox(
               loading: _searching,

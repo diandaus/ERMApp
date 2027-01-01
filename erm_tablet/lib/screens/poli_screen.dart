@@ -548,8 +548,8 @@ class _TableRow extends StatelessWidget {
                     Container(
                       width: 34,
                       height: 34,
-                      decoration: const BoxDecoration(color: kPrimarySoft, shape: BoxShape.circle),
-                      child: const Icon(Icons.person, size: 18, color: kPrimaryDark),
+                      decoration: BoxDecoration(color: kPrimarySoft, shape: BoxShape.circle),
+                      child: Icon(Icons.person, size: 18, color: kPrimaryDark),
                     ),
                     const SizedBox(width: 10),
                     Expanded(

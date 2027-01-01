@@ -13,6 +13,7 @@ void main() async {
   // Perlu diinisialisasi dulu sebelum DateFormat('...', 'id_ID') dipakai
   // (JadwalObatTab) — tanpa ini throw LocaleDataException saat runtime.
   await initializeDateFormatting('id_ID', null);
+  await AppThemeController.instance.load();
   runApp(const ErmTabletApp());
 }
 
@@ -54,22 +55,25 @@ class _ErmTabletAppState extends State<ErmTabletApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'ERM Tablet',
-      debugShowCheckedModeBanner: false,
-      theme: buildAppTheme(),
-      locale: const Locale('id', 'ID'),
-      supportedLocales: const [Locale('id', 'ID'), Locale('en', 'US')],
-      localizationsDelegates: const [
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
-      home: _checkingSession
-          ? const Scaffold(body: Center(child: CircularProgressIndicator()))
-          : _user == null
-              ? LoginScreen(onLoggedIn: _handleLoggedIn)
-              : MainShell(user: _user!, onLogout: _handleLogout),
+    return ValueListenableBuilder<AppThemePreset>(
+      valueListenable: AppThemeController.instance,
+      builder: (_, preset, __) => MaterialApp(
+        title: 'ERM Tablet',
+        debugShowCheckedModeBanner: false,
+        theme: buildAppTheme(preset),
+        locale: const Locale('id', 'ID'),
+        supportedLocales: const [Locale('id', 'ID'), Locale('en', 'US')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: _checkingSession
+            ? const Scaffold(body: Center(child: CircularProgressIndicator()))
+            : _user == null
+                ? LoginScreen(onLoggedIn: _handleLoggedIn)
+                : MainShell(user: _user!, onLogout: _handleLogout),
+      ),
     );
   }
 }

@@ -3,9 +3,10 @@ import '../models/ranap_patient.dart';
 import '../models/tindakan_item.dart';
 import '../services/api_client.dart';
 import '../services/tindakan_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/clinical_ui.dart';
+import '../widgets/modal_input_kit.dart';
 import '../widgets/tindakan_input_panel.dart';
-
-const kBorder = Color(0xFFE6E8E8);
 
 /// TindakanTab — Tindakan Rawat Inap (read-only dulu, sama pola dgn
 /// ResepTab/LabTab/RadTab), padanan TindakanTab.tsx (web, isRanap=true):
@@ -141,20 +142,8 @@ class _TindakanTabState extends State<TindakanTab> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-          child: ElevatedButton.icon(
-            onPressed: _openInput,
-            icon: const Icon(Icons.add, size: 20, color: Colors.white),
-            label: const Text('Input Tindakan', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF04C99E),
-              foregroundColor: Colors.white,
-              elevation: 0,
-              minimumSize: const Size(0, 44),
-              padding: const EdgeInsets.symmetric(horizontal: 18),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-            ),
-          ),
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+          child: KitTabButton(label: 'Input Tindakan', onPressed: _openInput),
         ),
         Expanded(child: _buildContent()),
       ],
@@ -165,23 +154,22 @@ class _TindakanTabState extends State<TindakanTab> {
     return RefreshIndicator(
       onRefresh: _load,
       child: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const ClinicalListSkeleton(cards: 2, rowsPerCard: 3)
           : _error != null
-              ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, style: const TextStyle(fontSize: 12, color: Color(0xFFDC2626)))))
+              ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, style: const TextStyle(fontSize: 13, color: Color(0xFFB42318)))))
               : _data.isEmpty
                   ? ListView(
-                      padding: const EdgeInsets.all(24),
+                      padding: const EdgeInsets.all(20),
                       children: const [
-                        SizedBox(height: 60),
-                        Icon(Icons.medical_services_outlined, size: 40, color: Color(0xFF9CA3AF)),
-                        SizedBox(height: 12),
-                        Center(child: Text('Belum Ada Riwayat Tindakan', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF374151)))),
-                        SizedBox(height: 4),
-                        Center(child: Text('Belum ada riwayat tindakan untuk pasien ini.', style: TextStyle(fontSize: 12, color: Color(0xFF9CA3AF)), textAlign: TextAlign.center)),
+                        ClinicalEmptyCard(
+                          icon: Icons.medical_services_outlined,
+                          title: 'Belum Ada Riwayat Tindakan',
+                          subtitle: 'Belum ada tindakan medis yang tercatat untuk kunjungan ini.',
+                        ),
                       ],
                     )
                   : ListView(
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.all(20),
                       children: [
                         if (_data.tindakanDokter.isNotEmpty)
                           _sectionCard('Tindakan Dokter', _dokterTable(_data.tindakanDokter)),
@@ -199,18 +187,22 @@ class _TindakanTabState extends State<TindakanTab> {
       decoration: _tableBox,
       clipBehavior: Clip.antiAlias,
       child: Table(
-        border: const TableBorder(top: BorderSide(color: kBorder), horizontalInside: BorderSide(color: kBorder)),
-        columnWidths: {0: const FlexColumnWidth(3), 1: const FlexColumnWidth(2), if (_bisaInput) 2: const FixedColumnWidth(_aksiWidth)},
+        border: const TableBorder(top: BorderSide(color: kLine), horizontalInside: BorderSide(color: kLine)),
+        columnWidths: {0: const FlexColumnWidth(3.5), 1: const FlexColumnWidth(1.8), if (_bisaInput) 2: const FixedColumnWidth(_aksiWidth)},
         defaultVerticalAlignment: TableCellVerticalAlignment.middle,
         children: [
           TableRow(
-            decoration: const BoxDecoration(color: Colors.white),
-            children: [_cell('Perawatan/Tindakan', color: const Color(0xFF5F6665), bold: true), _cell('Biaya', color: const Color(0xFF5F6665), bold: true, align: TextAlign.right), if (_bisaInput) _cell('Aksi', color: const Color(0xFF5F6665), bold: true, align: TextAlign.center)],
+            decoration: const BoxDecoration(color: kSurfaceSubtle),
+            children: [
+              _cell('Perawatan / Tindakan', color: kTextSub, bold: true),
+              _cell('Biaya', color: kTextSub, bold: true, align: TextAlign.right),
+              if (_bisaInput) _cell('Aksi', color: kTextSub, bold: true, align: TextAlign.center),
+            ],
           ),
           for (final it in items)
             TableRow(children: [
-              _cell(it.nmPerawatan.isEmpty ? '-' : it.nmPerawatan, color: const Color(0xFF111827)),
-              _cell(_rupiah(it.biayaRawat), color: const Color(0xFF111827), align: TextAlign.right),
+              _cell(it.nmPerawatan.isEmpty ? '-' : it.nmPerawatan, color: kText),
+              _cell(_rupiah(it.biayaRawat), color: kText, align: TextAlign.right, tabular: true),
               if (_bisaInput) _hapusButton(() => _hapusDokter(it)),
             ]),
         ],
@@ -224,24 +216,24 @@ class _TindakanTabState extends State<TindakanTab> {
       decoration: _tableBox,
       clipBehavior: Clip.antiAlias,
       child: Table(
-        border: const TableBorder(top: BorderSide(color: kBorder), horizontalInside: BorderSide(color: kBorder)),
-        columnWidths: {0: const FlexColumnWidth(3), 1: const FlexColumnWidth(2), 2: const FlexColumnWidth(2), if (_bisaInput) 3: const FixedColumnWidth(_aksiWidth)},
+        border: const TableBorder(top: BorderSide(color: kLine), horizontalInside: BorderSide(color: kLine)),
+        columnWidths: {0: const FlexColumnWidth(3), 1: const FlexColumnWidth(2), 2: const FlexColumnWidth(1.8), if (_bisaInput) 3: const FixedColumnWidth(_aksiWidth)},
         defaultVerticalAlignment: TableCellVerticalAlignment.middle,
         children: [
           TableRow(
-            decoration: const BoxDecoration(color: Colors.white),
+            decoration: const BoxDecoration(color: kSurfaceSubtle),
             children: [
-              _cell('Perawatan/Tindakan', color: const Color(0xFF5F6665), bold: true),
-              _cell('Petugas Yg Menangani', color: const Color(0xFF5F6665), bold: true),
-              _cell('Biaya', color: const Color(0xFF5F6665), bold: true, align: TextAlign.right),
-              if (_bisaInput) _cell('Aksi', color: const Color(0xFF5F6665), bold: true, align: TextAlign.center),
+              _cell('Perawatan / Tindakan', color: kTextSub, bold: true),
+              _cell('Petugas', color: kTextSub, bold: true),
+              _cell('Biaya', color: kTextSub, bold: true, align: TextAlign.right),
+              if (_bisaInput) _cell('Aksi', color: kTextSub, bold: true, align: TextAlign.center),
             ],
           ),
           for (final it in items)
             TableRow(children: [
-              _cell(it.nmPerawatan.isEmpty ? '-' : it.nmPerawatan, color: const Color(0xFF111827)),
-              _cell(it.namaParamedis.isEmpty ? '-' : it.namaParamedis, color: const Color(0xFF374151)),
-              _cell(_rupiah(it.biayaRawat), color: const Color(0xFF111827), align: TextAlign.right),
+              _cell(it.nmPerawatan.isEmpty ? '-' : it.nmPerawatan, color: kText),
+              _cell(it.namaParamedis.isEmpty ? '-' : it.namaParamedis, color: kTextSub),
+              _cell(_rupiah(it.biayaRawat), color: kText, align: TextAlign.right, tabular: true),
               if (_bisaInput) _hapusButton(() => _hapusParamedis(it, drpr: drpr)),
             ]),
         ],
@@ -249,49 +241,34 @@ class _TindakanTabState extends State<TindakanTab> {
     );
   }
 
-  /// Kartu putih per kelompok — judul ("Tindakan Dokter") DI DALAM kartu,
-  /// tabel di bawahnya; tanpa border, radius 6.
-  Widget _sectionCard(String title, Widget table) => Container(
-        margin: const EdgeInsets.only(bottom: 16),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(6)), // tanpa border
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Color(0xFF282A2A))),
-            const SizedBox(height: 12),
-            table,
-          ],
-        ),
+  Widget _sectionCard(String title, Widget table) => ClinicalSectionCard(
+        title: title,
+        child: table,
       );
 
-  static const double _aksiWidth = 100;
+  static const double _aksiWidth = 104;
 
-  // Rawat Jalan (latar layar abu): tabel putih radius 4, seragam dgn kartu
-  // di tab SOAP/Resep; Rawat Inap tetap gaya lamanya.
-  // Model tabel referensi: tanpa bingkai & garis vertikal, header putih
-  // teks abu tebal, baris dipisah garis horizontal tipis.
   BoxDecoration get _tableBox => const BoxDecoration(color: Colors.white);
 
   Widget _hapusButton(VoidCallback onPressed) => Center(
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: InkWell(
-            onTap: onPressed,
-            borderRadius: BorderRadius.circular(6),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: BoxDecoration(color: const Color(0xFFEF4444), borderRadius: BorderRadius.circular(6)),
-              child: const Text('Hapus', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.white)),
-            ),
-          ),
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: SoftDangerButton(label: 'Hapus', onPressed: onPressed),
         ),
       );
 
-  // Font 15 — tidak lebih besar dari font tab (16); header tebal.
-  Widget _cell(String text, {required Color color, TextAlign align = TextAlign.left, bool bold = false}) => Padding(
-        padding: EdgeInsets.symmetric(horizontal: 12, vertical: bold ? 12 : 16),
-        child: Text(text, textAlign: align, style: TextStyle(fontSize: 15, fontWeight: bold ? FontWeight.w600 : FontWeight.w400, color: color)),
+  Widget _cell(String text, {required Color color, TextAlign align = TextAlign.left, bool bold = false, bool tabular = false}) => Padding(
+        padding: EdgeInsets.symmetric(horizontal: 12, vertical: bold ? 10 : 14),
+        child: Text(
+          text,
+          textAlign: align,
+          style: TextStyle(
+            fontSize: bold ? 12.5 : 14,
+            fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
+            color: color,
+            fontFeatures: tabular ? const [FontFeature.tabularFigures()] : null,
+          ),
+        ),
       );
 
   String _rupiah(num v) {

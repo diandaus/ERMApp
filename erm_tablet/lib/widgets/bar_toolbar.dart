@@ -55,7 +55,7 @@ class BarDropdown<T> extends StatelessWidget {
         value: e.key,
         child: Row(
           children: [
-            SizedBox(width: 22, child: e.key == value ? const Icon(Icons.check, size: 18, color: kPrimaryDark) : null),
+            SizedBox(width: 22, child: e.key == value ? Icon(Icons.check, size: 18, color: kPrimaryDark) : null),
             const SizedBox(width: 6),
             Text(e.value, style: TextStyle(fontSize: 14, fontWeight: e.key == value ? FontWeight.w600 : FontWeight.w400, color: e.key == value ? kPrimaryDark : kText)),
           ],
@@ -69,9 +69,9 @@ class BarDropdown<T> extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text(options[value] ?? '$value', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: kPrimaryDark)),
+            Text(options[value] ?? '$value', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: kPrimaryDark)),
             const SizedBox(width: 6),
-            const Icon(Icons.arrow_drop_down, size: 26, color: kPrimaryDark),
+            Icon(Icons.arrow_drop_down, size: 26, color: kPrimaryDark),
           ],
         ),
       ),

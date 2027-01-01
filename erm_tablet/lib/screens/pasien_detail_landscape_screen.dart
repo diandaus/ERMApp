@@ -13,7 +13,7 @@ import '../services/akses_service.dart';
 import '../theme/app_theme.dart';
 
 const kBorder = kLine;
-const kSidebarGreen = kPrimary;
+Color get kSidebarGreen => kPrimary;
 
 /// PasienDetailLandscapeScreen — layar pemeriksaan Rawat Inap, dipakai
 /// LANDSCAPE & PORTRAIT: portrait = panel Data Pasien jadi drawer kiri
@@ -213,7 +213,7 @@ class _NavbarPasien extends StatelessWidget {
             width: 40,
             height: 40,
             decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-            child: const Icon(Icons.person, size: 24, color: kPrimaryDark),
+            child: Icon(Icons.person, size: 24, color: kPrimaryDark),
           ),
           const SizedBox(width: 12),
           Expanded(

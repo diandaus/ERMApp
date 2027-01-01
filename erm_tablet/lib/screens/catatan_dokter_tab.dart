@@ -3,11 +3,7 @@ import 'package:flutter/material.dart';
 import '../services/api_client.dart';
 import '../services/catatan_dokter_service.dart';
 import '../theme/app_theme.dart';
-
-const _kGreen = Color(0xFF04C99E);
-const _kRed = Color(0xFFEF4444);
-const _kLine = Color(0xFFE6E8E8);
-const _kField = Color(0xFFCFD1D1);
+import '../widgets/clinical_ui.dart';
 
 /// CatatanDokterTab — padanan CatatanDokterTab.tsx (web) / tab "Catatan
 /// Dokter" DlgRawatJalan.java: catatan bebas per kunjungan (terpisah dari
@@ -195,12 +191,14 @@ class _CatatanDokterTabState extends State<CatatanDokterTab> {
 
   InputDecoration _deco(String hint) => InputDecoration(
         hintText: hint,
-        hintStyle: const TextStyle(fontSize: 14, color: Color(0xFF9CA3AF)),
+        hintStyle: const TextStyle(fontSize: 13.5, color: kTextMuted),
+        filled: true,
+        fillColor: kSurfaceSubtle,
         isDense: true,
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(6), borderSide: const BorderSide(color: _kField)),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(6), borderSide: const BorderSide(color: _kField)),
-        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(6), borderSide: const BorderSide(color: _kGreen, width: 1.5)),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: kInputBorder)),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: kInputBorder)),
+        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: kPrimary, width: 1.5)),
       );
 
   String _tgl(String v) {
@@ -208,37 +206,15 @@ class _CatatanDokterTabState extends State<CatatanDokterTab> {
     return m == null ? v : '${m[3]}/${m[2]}/${m[1]}';
   }
 
-  Widget _card({required String title, Widget? action, required Widget child}) => Container(
-        margin: const EdgeInsets.only(bottom: 16),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(6)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(children: [
-            Expanded(child: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Color(0xFF282A2A)))),
-            if (action != null) action,
-          ]),
-          const SizedBox(height: 12),
-          child,
-        ]),
-      );
-
-  Widget _btn(String label, Color color, VoidCallback? onTap, {bool outline = false}) => InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(6),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-            color: outline ? Colors.white : color,
-            border: outline ? Border.all(color: color, width: 1.5) : null,
-            borderRadius: BorderRadius.circular(6),
-          ),
-          child: Text(label, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: outline ? color : Colors.white)),
-        ),
+  Widget _card({required String title, Widget? action, required Widget child}) => ClinicalSectionCard(
+        title: title,
+        trailing: action,
+        child: child,
       );
 
   Widget _kosong(String text) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 24),
-        child: Text(text, textAlign: TextAlign.center, style: const TextStyle(fontSize: 14, color: Color(0xFF9CA3AF))),
+        padding: const EdgeInsets.symmetric(vertical: 20),
+        child: Text(text, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13.5, color: kTextMuted)),
       );
 
   @override
@@ -248,7 +224,7 @@ class _CatatanDokterTabState extends State<CatatanDokterTab> {
         flex: 7,
         child: RefreshIndicator(
           onRefresh: _load,
-          child: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 8, 16), children: [
+          child: ListView(padding: const EdgeInsets.fromLTRB(20, 20, 10, 20), children: [
             _card(
               title: 'Tambah Catatan',
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -257,20 +233,21 @@ class _CatatanDokterTabState extends State<CatatanDokterTab> {
                   minLines: 4,
                   maxLines: 10,
                   decoration: _deco('Tulis catatan dokter untuk kunjungan ini...'),
-                  style: const TextStyle(fontSize: 15),
+                  style: const TextStyle(fontSize: 14, color: kText, height: 1.45),
                 ),
-                const SizedBox(height: 12),
-                ElevatedButton.icon(
+                const SizedBox(height: 14),
+                FilledButton.icon(
                   onPressed: _saving ? null : _simpan,
-                  icon: const Icon(Icons.add, size: 20, color: Colors.white),
-                  label: Text(_saving ? 'Menyimpan...' : 'Tambah Catatan', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: _kGreen,
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: Text(_saving ? 'Menyimpan...' : 'Simpan Catatan'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: kPrimary,
                     foregroundColor: Colors.white,
                     elevation: 0,
                     minimumSize: const Size(0, 44),
-                    padding: const EdgeInsets.symmetric(horizontal: 18),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
                   ),
                 ),
               ]),
@@ -278,31 +255,40 @@ class _CatatanDokterTabState extends State<CatatanDokterTab> {
             _card(
               title: 'Riwayat Catatan Dokter',
               child: _loading
-                  ? const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
+                  ? const ClinicalInlineSkeleton(lines: 4)
                   : _list.isEmpty
-                      ? _kosong('Belum ada catatan dokter untuk kunjungan ini')
+                      ? const ClinicalEmptyCard(
+                          icon: Icons.edit_note_outlined,
+                          title: 'Belum Ada Catatan Dokter',
+                          subtitle: 'Catatan bebas dokter untuk kunjungan ini akan tampil di sini.',
+                          compact: true,
+                        )
                       : Column(children: [
                           for (var i = 0; i < _list.length; i++)
                             Container(
-                              decoration: BoxDecoration(border: Border(top: i == 0 ? BorderSide.none : const BorderSide(color: _kLine))),
+                              decoration: BoxDecoration(border: Border(top: i == 0 ? BorderSide.none : const BorderSide(color: kLine))),
                               padding: const EdgeInsets.symmetric(vertical: 14),
                               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                 Expanded(
                                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                     Text(
                                       '${_tgl('${_list[i]['tanggal'] ?? ''}')} ${_list[i]['jam'] ?? ''}  ·  ${('${_list[i]['nm_dokter'] ?? ''}').isEmpty ? _list[i]['kd_dokter'] : _list[i]['nm_dokter']}',
-                                      style: const TextStyle(fontSize: 13, color: kTextMuted),
+                                      style: const TextStyle(fontSize: 12.5, color: kTextMuted, fontFeatures: [FontFeature.tabularFigures()]),
                                     ),
                                     const SizedBox(height: 6),
-                                    Text('${_list[i]['catatan'] ?? ''}', style: const TextStyle(fontSize: 15, height: 1.4, color: kText)),
+                                    Text('${_list[i]['catatan'] ?? ''}', style: const TextStyle(fontSize: 14, height: 1.45, color: kText)),
                                   ]),
                                 ),
                                 const SizedBox(width: 12),
                                 if (widget.kdDokter.isNotEmpty) ...[
-                                  _btn('+ Jadikan Template', _kGreen, () => _tambahTemplate(isiAwal: '${_list[i]['catatan'] ?? ''}'), outline: true),
+                                  NeutralOutlinedButton(
+                                    label: 'Jadikan Template',
+                                    icon: Icons.bookmark_add_outlined,
+                                    onPressed: () => _tambahTemplate(isiAwal: '${_list[i]['catatan'] ?? ''}'),
+                                  ),
                                   const SizedBox(width: 8),
                                 ],
-                                _btn('Hapus', _kRed, () => _hapus(_list[i])),
+                                SoftDangerButton(label: 'Hapus', onPressed: () => _hapus(_list[i])),
                               ]),
                             ),
                         ]),
@@ -312,35 +298,52 @@ class _CatatanDokterTabState extends State<CatatanDokterTab> {
       ),
       Expanded(
         flex: 3,
-        child: ListView(padding: const EdgeInsets.fromLTRB(8, 16, 16, 16), children: [
+        child: ListView(padding: const EdgeInsets.fromLTRB(10, 20, 20, 20), children: [
           _card(
             title: 'Template Catatan',
-            action: widget.kdDokter.isEmpty ? null : _btn('+ Tambah', _kGreen, () => _tambahTemplate()),
+            action: widget.kdDokter.isEmpty
+                ? null
+                : NeutralOutlinedButton(
+                    label: 'Tambah',
+                    icon: Icons.add_rounded,
+                    tonalPrimary: true,
+                    onPressed: () => _tambahTemplate(),
+                  ),
             child: _loadingTemplate
-                ? const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
+                ? const ClinicalInlineSkeleton(lines: 3)
                 : _templates.isEmpty
-                    ? _kosong('Belum ada template. Tekan "+ Jadikan Template" pada riwayat catatan atau "+ Tambah".')
+                    ? _kosong('Belum ada template. Gunakan "Jadikan Template" dari riwayat atau tekan "Tambah".')
                     : Column(children: [
                         for (var i = 0; i < _templates.length; i++)
                           Container(
-                            decoration: BoxDecoration(border: Border(top: i == 0 ? BorderSide.none : const BorderSide(color: _kLine))),
+                            decoration: BoxDecoration(border: Border(top: i == 0 ? BorderSide.none : const BorderSide(color: kLine))),
                             padding: const EdgeInsets.symmetric(vertical: 12),
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                               Row(children: [
                                 Expanded(
                                   child: Text('${_templates[i]['nama_template'] ?? ''}',
-                                      maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: kText)),
+                                      maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: kText)),
                                 ),
-                                InkWell(
-                                  onTap: () => _hapusTemplate(_templates[i]),
-                                  child: const Padding(padding: EdgeInsets.all(6), child: Icon(Icons.delete_outline, size: 20, color: _kRed)),
+                                IconButton(
+                                  tooltip: 'Hapus template',
+                                  onPressed: () => _hapusTemplate(_templates[i]),
+                                  icon: const Icon(Icons.delete_outline_rounded, size: 19, color: kTextMuted),
+                                  style: IconButton.styleFrom(
+                                    minimumSize: const Size(34, 34),
+                                    padding: EdgeInsets.zero,
+                                  ),
                                 ),
                               ]),
-                              const SizedBox(height: 4),
+                              const SizedBox(height: 2),
                               Text('${_templates[i]['isi'] ?? ''}',
-                                  maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, height: 1.4, color: kTextMuted)),
-                              const SizedBox(height: 8),
-                              _btn('Pakai', _kGreen, () => _pakai(_templates[i]), outline: true),
+                                  maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, height: 1.4, color: kTextSub)),
+                              const SizedBox(height: 10),
+                              NeutralOutlinedButton(
+                                label: 'Pakai Template',
+                                tonalPrimary: true,
+                                minHeight: 34,
+                                onPressed: () => _pakai(_templates[i]),
+                              ),
                             ]),
                           ),
                       ]),

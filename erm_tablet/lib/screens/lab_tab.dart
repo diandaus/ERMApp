@@ -2,11 +2,10 @@ import 'package:flutter/material.dart';
 import '../models/lab_item.dart';
 import '../models/ranap_patient.dart';
 import '../services/lab_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/clinical_ui.dart';
 import '../widgets/lab_input_panel.dart';
 import '../widgets/modal_input_kit.dart';
-
-const kBorder = Color(0xFFE6E8E8);
-const kCardBorder = Color(0xFFCFD1D1); // border kartu/tabel tegas, sama dgn Jadwal Obat
 
 /// LabTab — Laboratorium Rawat Inap (read-only dulu, sama pola dgn
 /// ResepTab), padanan LabTab.tsx (web): Riwayat Permintaan (PK/PA yg
@@ -97,7 +96,7 @@ class _LabTabState extends State<LabTab> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
           child: KitTabButton(label: 'Buat Permintaan Lab', onPressed: _buatPermintaan),
         ),
         Expanded(child: _buildContent()),
@@ -109,33 +108,36 @@ class _LabTabState extends State<LabTab> {
     return RefreshIndicator(
       onRefresh: _load,
       child: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const ClinicalListSkeleton(cards: 2, rowsPerCard: 3)
           : _error != null
-              ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, style: const TextStyle(fontSize: 13, color: Color(0xFFDC2626)))))
+              ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, style: const TextStyle(fontSize: 13, color: Color(0xFFB42318)))))
               : (_pending.isEmpty && _hasil.isEmpty)
                   ? ListView(
-                      padding: const EdgeInsets.all(24),
+                      padding: const EdgeInsets.all(20),
                       children: const [
-                        SizedBox(height: 60),
-                        Icon(Icons.science_outlined, size: 40, color: Color(0xFF9CA3AF)),
-                        SizedBox(height: 12),
-                        Center(child: Text('Belum Ada Data Laboratorium', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF282A2A)))),
-                        SizedBox(height: 4),
-                        Center(child: Text('Belum ada permintaan atau hasil laboratorium untuk pasien ini.', style: TextStyle(fontSize: 13, color: Color(0xFF9CA3AF)), textAlign: TextAlign.center)),
+                        ClinicalEmptyCard(
+                          icon: Icons.science_outlined,
+                          title: 'Belum Ada Data Laboratorium',
+                          subtitle: 'Belum ada permintaan atau hasil laboratorium untuk pasien ini.',
+                        ),
                       ],
                     )
                   : ListView(
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.all(20),
                       children: [
                         if (_pending.isNotEmpty) ...[
-                          const Text('Riwayat Permintaan', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Color(0xFF282A2A))),
-                          const SizedBox(height: 8),
+                          const Padding(
+                            padding: EdgeInsets.only(bottom: 10),
+                            child: Text('Riwayat Permintaan', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: kText)),
+                          ),
                           ..._pending.map((it) => _PermintaanCard(item: it, flat: widget.flat)),
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 12),
                         ],
                         if (_hasil.isNotEmpty) ...[
-                          const Text('Hasil Periksa Laboratorium', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Color(0xFF282A2A))),
-                          const SizedBox(height: 8),
+                          const Padding(
+                            padding: EdgeInsets.only(bottom: 10),
+                            child: Text('Hasil Periksa Laboratorium', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: kText)),
+                          ),
                           ..._hasil.map((it) => _HasilCard(item: it, flat: widget.flat)),
                         ],
                       ],
@@ -153,41 +155,60 @@ class _PermintaanCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final pk = item.kategori == 'pk';
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: Colors.white, border: Border.all(color: kCardBorder), borderRadius: BorderRadius.circular(6)),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: clinicalCardDecoration(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Wrap(
             crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 4,
+            spacing: 10,
+            runSpacing: 6,
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(color: pk ? const Color(0xFFE0F2FE) : const Color(0xFFF3E8FF), borderRadius: BorderRadius.circular(999)),
-                child: Text(pk ? 'LAB PK' : 'LAB PA', style: TextStyle(fontSize: 13, color: pk ? const Color(0xFF0891B2) : const Color(0xFF7C3AED))),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                decoration: BoxDecoration(
+                  color: pk ? kPrimarySoft : const Color(0xFFF2F4F7),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  pk ? 'LAB PK' : 'LAB PA',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: pk ? kPrimary : kTextSub),
+                ),
               ),
-              Text('No. Permintaan: ${item.noorder}', style: const TextStyle(fontSize: 13, color: Color(0xFF282A2A))),
+              Text(
+                item.noorder,
+                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: kText, fontFeatures: [FontFeature.tabularFigures()]),
+              ),
+              Text(
+                '${_fmtTgl(item.tglPermintaan)} ${item.jamPermintaan}',
+                style: const TextStyle(fontSize: 13, color: kTextMuted, fontFeatures: [FontFeature.tabularFigures()]),
+              ),
+              if (item.nmDokter.isNotEmpty)
+                Text('·  ${item.nmDokter}', style: const TextStyle(fontSize: 13, color: kTextSub)),
             ],
           ),
-          const SizedBox(height: 4),
-          Text('${_fmtTgl(item.tglPermintaan)} ${item.jamPermintaan}', style: const TextStyle(fontSize: 13, color: Color(0xFF4B5150))),
-          Text(item.nmDokter.isEmpty ? '-' : item.nmDokter, style: const TextStyle(fontSize: 13, color: Color(0xFF4B5150))),
-          const SizedBox(height: 8),
-          Text('Diagnosis: ${item.diagnosaKlinis.isEmpty ? '-' : item.diagnosaKlinis}', style: const TextStyle(fontSize: 13)),
-          if (item.informasiTambahan.isNotEmpty) Text('Info Tambahan: ${item.informasiTambahan}', style: const TextStyle(fontSize: 13, color: Color(0xFF4B5150))),
+          const SizedBox(height: 10),
+          Text('Diagnosis: ${item.diagnosaKlinis.isEmpty ? '-' : item.diagnosaKlinis}', style: const TextStyle(fontSize: 13.5, color: kText)),
+          if (item.informasiTambahan.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text('Info Tambahan: ${item.informasiTambahan}', style: const TextStyle(fontSize: 13, color: kTextSub)),
+          ],
           if (item.detailPemeriksaan.isNotEmpty) ...[
-            const Padding(padding: EdgeInsets.only(top: 10, bottom: 6), child: Divider(height: 1, color: kBorder)),
+            const Padding(padding: EdgeInsets.only(top: 12, bottom: 10), child: Divider(height: 1, color: kLine)),
             Wrap(
-              spacing: 6,
-              runSpacing: 6,
+              spacing: 8,
+              runSpacing: 8,
               children: item.detailPemeriksaan
                   .map((d) => Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(color: const Color(0xFFE0F2FE), border: Border.all(color: const Color(0xFF1AB1E5)), borderRadius: BorderRadius.circular(999)),
-                        child: Text(d.nmPerawatan.isEmpty ? d.kdJenisPrw : d.nmPerawatan, style: const TextStyle(fontSize: 13, color: Color(0xFF0891B2))),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: kSurfaceSubtle,
+                          border: Border.all(color: kLine),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(d.nmPerawatan.isEmpty ? d.kdJenisPrw : d.nmPerawatan, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: kText)),
                       ))
                   .toList(),
             ),
@@ -215,48 +236,55 @@ class _HasilCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final pk = item.kategori == 'pk';
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      decoration: BoxDecoration(color: Colors.white, border: Border.all(color: kCardBorder), borderRadius: BorderRadius.circular(6)),
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: clinicalCardDecoration(),
+      clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(color: Colors.white, border: const Border(bottom: BorderSide(color: kBorder))),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: const BoxDecoration(color: Colors.white, border: Border(bottom: BorderSide(color: kLine))),
             child: Wrap(
               crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8,
-              runSpacing: 4,
+              spacing: 10,
+              runSpacing: 6,
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(color: pk ? const Color(0xFFE0F2FE) : const Color(0xFFF3E8FF), borderRadius: BorderRadius.circular(999)),
-                  child: Text(pk ? 'LAB PK' : 'LAB PA', style: TextStyle(fontSize: 13, color: pk ? const Color(0xFF0891B2) : const Color(0xFF7C3AED))),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: pk ? kPrimarySoft : const Color(0xFFF2F4F7),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    pk ? 'LAB PK' : 'LAB PA',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: pk ? kPrimary : kTextSub),
+                  ),
                 ),
-                Text(item.nmPerawatan, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF282A2A))),
-                Text('${_fmtTgl(item.tglPeriksa)} ${item.jam}', style: const TextStyle(fontSize: 13, color: Color(0xFF4B5150))),
+                Text(item.nmPerawatan, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: kText)),
+                Text('${_fmtTgl(item.tglPeriksa)} ${item.jam}', style: const TextStyle(fontSize: 13, color: kTextMuted, fontFeatures: [FontFeature.tabularFigures()])),
               ],
             ),
           ),
           Padding(
-            padding: const EdgeInsets.all(10),
+            padding: const EdgeInsets.all(16),
             child: item.detail.isEmpty
-                ? const Text('Belum ada hasil detail', style: TextStyle(fontSize: 13, color: Color(0xFF9CA3AF), fontStyle: FontStyle.italic))
+                ? const Text('Belum ada hasil detail', style: TextStyle(fontSize: 13, color: kTextMuted, fontStyle: FontStyle.italic))
                 : Table(
-                    border: TableBorder.all(color: kBorder, width: 1),
+                    border: const TableBorder(top: BorderSide(color: kLine), horizontalInside: BorderSide(color: kLine)),
                     columnWidths: const {0: FlexColumnWidth(3), 1: FlexColumnWidth(2), 2: FlexColumnWidth(2), 3: FlexColumnWidth(2)},
                     children: [
                       TableRow(
-                        decoration: BoxDecoration(color: Colors.white),
-                        children: ['Pemeriksaan', 'Hasil', 'Nilai Rujukan', 'Keterangan'].map((h) => _cell(h, color: const Color(0xFF282A2A), bold: true)).toList(),
+                        decoration: const BoxDecoration(color: kSurfaceSubtle),
+                        children: ['Pemeriksaan', 'Hasil', 'Nilai Rujukan', 'Keterangan'].map((h) => _cell(h, color: kTextSub, bold: true)).toList(),
                       ),
                       for (final d in item.detail)
                         TableRow(children: [
-                          _cell(d.pemeriksaan.isEmpty ? '-' : d.pemeriksaan, color: const Color(0xFF282A2A)),
-                          _cell('${d.nilai.isEmpty ? '-' : d.nilai} ${d.satuan}'.trim(), color: const Color(0xFF282A2A)),
-                          _cell('${d.nilaiRujukan.isEmpty ? '-' : d.nilaiRujukan} ${d.satuan}'.trim(), color: const Color(0xFF4B5150)),
-                          _cell(d.keterangan.isEmpty ? '-' : d.keterangan, color: const Color(0xFF4B5150)),
+                          _cell(d.pemeriksaan.isEmpty ? '-' : d.pemeriksaan, color: kText),
+                          _cell('${d.nilai.isEmpty ? '-' : d.nilai} ${d.satuan}'.trim(), color: kText, tabular: true, semibold: true),
+                          _cell('${d.nilaiRujukan.isEmpty ? '-' : d.nilaiRujukan} ${d.satuan}'.trim(), color: kTextSub, tabular: true),
+                          _cell(d.keterangan.isEmpty ? '-' : d.keterangan, color: kTextSub),
                         ]),
                     ],
                   ),
@@ -266,9 +294,17 @@ class _HasilCard extends StatelessWidget {
     );
   }
 
-  Widget _cell(String text, {required Color color, bool bold = false}) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-        child: Text(text, style: TextStyle(fontSize: 13, color: color, fontWeight: bold ? FontWeight.w600 : FontWeight.w400)),
+  Widget _cell(String text, {required Color color, bool bold = false, bool semibold = false, bool tabular = false}) => Padding(
+        padding: EdgeInsets.symmetric(horizontal: 10, vertical: bold ? 9 : 11),
+        child: Text(
+          text,
+          style: TextStyle(
+            fontSize: bold ? 12.5 : 13.5,
+            color: color,
+            fontWeight: bold || semibold ? FontWeight.w600 : FontWeight.w400,
+            fontFeatures: tabular ? const [FontFeature.tabularFigures()] : null,
+          ),
+        ),
       );
 
   String _fmtTgl(String tgl) {

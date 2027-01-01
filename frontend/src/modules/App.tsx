@@ -336,8 +336,8 @@ export const App: React.FC = () => {
       label: 'Tarif Pelayanan',
       icon: (
         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <line x1="12" y1="1" x2="12" y2="23"></line>
-          <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+          <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
+          <line x1="7" y1="7" x2="7.01" y2="7"></line>
         </svg>
       )
     },
@@ -346,9 +346,9 @@ export const App: React.FC = () => {
       label: 'Casemix',
       icon: (
         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
-          <polyline points="2 17 12 22 22 17"></polyline>
-          <polyline points="2 12 12 17 22 12"></polyline>
+          <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+          <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+          <line x1="12" y1="22.08" x2="12" y2="12"></line>
         </svg>
       )
     },
@@ -357,14 +357,33 @@ export const App: React.FC = () => {
       label: 'Bridging',
       icon: (
         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
-          <polyline points="2 17 12 22 22 17"></polyline>
-          <polyline points="2 12 12 17 22 12"></polyline>
+          <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+          <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
         </svg>
       )
     },
-    { key: 'laporan', label: 'Laporan', icon: '📈' },
-    { key: 'admin', label: 'Pengaturan', icon: '⚙️' },
+    {
+      key: 'laporan',
+      label: 'Laporan',
+      icon: (
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <line x1="18" y1="20" x2="18" y2="10"></line>
+          <line x1="12" y1="20" x2="12" y2="4"></line>
+          <line x1="6" y1="20" x2="6" y2="14"></line>
+          <line x1="2" y1="20" x2="22" y2="20"></line>
+        </svg>
+      )
+    },
+    {
+      key: 'admin',
+      label: 'Pengaturan',
+      icon: (
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+      )
+    },
     {
       key: 'satu-sehat',
       label: 'Satu Sehat',
@@ -452,7 +471,15 @@ export const App: React.FC = () => {
       const lastActivity = Number(safeStorage.get('session', 'ermapp_last_activity') || '0');
       if (lastActivity && Date.now() - lastActivity > BATAS_TIDAK_AKTIF_MS) {
         handleLogout();
-        Swal.fire({ icon: 'info', title: 'Sesi Berakhir', text: 'Anda otomatis keluar karena 12 jam tidak ada aktivitas.', confirmButtonColor: '#04C99E' });
+        Swal.fire({
+          icon: 'info',
+          iconColor: '#04C99E',
+          title: 'Sesi Berakhir',
+          text: 'Anda otomatis keluar karena 12 jam tidak ada aktivitas.',
+          width: 380,
+          confirmButtonText: 'Masuk Kembali',
+          confirmButtonColor: '#04C99E',
+        });
       }
     };
     const interval = window.setInterval(cekTimeout, 60_000);
@@ -811,10 +838,11 @@ export const App: React.FC = () => {
                   className={`erm-nav-item${active ? ' aktif' : ''}`}
                   style={{
                     width: '100%',
+                    minHeight: 38,
                     textAlign: 'left',
                     padding: indent ? '8px 12px 8px 44px' : '9px 12px',
                     marginBottom: 2,
-                    borderRadius: 8,
+                    borderRadius: 6,
                     border: 'none',
                     background: 'transparent',
                     color: '#374151',
@@ -861,10 +889,11 @@ export const App: React.FC = () => {
                       className="erm-nav-item"
                       style={{
                         width: '100%',
+                        minHeight: 38,
                         textAlign: 'left',
                         padding: '9px 12px',
                         marginBottom: 2,
-                        borderRadius: 8,
+                        borderRadius: 6,
                         border: 'none',
                         background: 'transparent',
                         color: labActive ? '#04B58E' : '#374151',
@@ -909,7 +938,7 @@ export const App: React.FC = () => {
           }}
         >
           <div>© 2026 Firdaus | All Rights Reserved</div>
-          <div>Versi: 0.0.1 (layout awal)</div>
+          <div>SIMRS v1.0</div>
         </div>
       </aside>
 
@@ -945,13 +974,16 @@ export const App: React.FC = () => {
               title={isCompact ? (sidebarOpen ? 'Tutup menu' : 'Buka menu') : (desktopSidebarCollapsed ? 'Buka sidebar' : 'Tutup sidebar')}
               className="erm-user-btn"
               style={{
+                width: 38,
+                height: 38,
                 background: 'transparent',
                 border: 'none',
-                borderRadius: 8,
+                borderRadius: 6,
                 cursor: 'pointer',
-                padding: 6,
+                padding: 0,
                 display: 'flex',
                 alignItems: 'center',
+                justifyContent: 'center',
                 flexShrink: 0
               }}
             >

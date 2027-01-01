@@ -17,11 +17,27 @@ import 'rad_tab.dart' show RadTab;
 import 'resep_tab.dart' show ResepTab, ResepOpenRequest;
 import 'riwayat_perawatan_screen.dart';
 import '../theme/app_theme.dart';
+import '../widgets/clinical_ui.dart';
 import '../widgets/riwayat_soapie_panel.dart';
 import 'tindakan_tab.dart' show TindakanTab;
 
-const _kBorder = Color(0xFFE6E8E8);
-const _kGreen = Color(0xFF04C99E);
+const _kCardShadow = [
+  BoxShadow(color: Color(0x0A101828), blurRadius: 8, offset: Offset(0, 2)),
+];
+
+BoxDecoration _cardDecoration({Color? borderColor}) => BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: borderColor ?? kLine),
+      boxShadow: _kCardShadow,
+    );
+
+String _patientInitials(String name) {
+  final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+  if (parts.isEmpty) return '?';
+  if (parts.length == 1) return parts.first.substring(0, parts.first.length >= 2 ? 2 : 1).toUpperCase();
+  return '${parts.first[0]}${parts[1][0]}'.toUpperCase();
+}
 
 /// Enum Kesadaran PERSIS kolom pemeriksaan_ralan.kesadaran (KESADARAN_OPTIONS
 /// di Pemeriksaan.tsx).
@@ -75,7 +91,7 @@ class _PemeriksaanRalanScreenState extends State<PemeriksaanRalanScreen>
   // memakai syarat yg sama (lihat TabBarView di build).
   static bool _on(String k) => AksesService.aktif('ralan.$k');
   late final List<String> _tabs = [
-    if (_on('soap')) 'Soap/CPPT',
+    if (_on('soap')) 'SOAP / CPPT',
     if (_on('resep')) 'Resep',
     if (_canAccessUsg && _on('usg')) 'USG',
     if (_on('tindakan')) 'Tindakan',
@@ -159,11 +175,10 @@ class _PemeriksaanRalanScreenState extends State<PemeriksaanRalanScreen>
     final patient = widget.patient;
     final isLandscape =
         MediaQuery.of(context).orientation == Orientation.landscape;
-    // Tema sama dgn detail pasien Rawat Inap: navbar tosca selebar layar,
-    // panel Data Pasien putih (landscape), tab putih menempel di bawah
-    // navbar, konten di latar abu.
+    // Permukaan navbar putih tenang (quiet clinical) dgn garis bawah hairline,
+    // tab bar tinggi 48 sejajar header Data Pasien, kanvas kerja #F6F7F8.
     return Scaffold(
-      backgroundColor: kPrimaryDark,
+      backgroundColor: Colors.white,
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -180,7 +195,7 @@ class _PemeriksaanRalanScreenState extends State<PemeriksaanRalanScreen>
                   children: [
                     if (isLandscape)
                       SizedBox(
-                        width: 250,
+                        width: 264,
                         child: _PatientInfo(patient: patient, pasien: _pasien),
                       ),
                     if (_tabs.isEmpty)
@@ -194,84 +209,84 @@ class _PemeriksaanRalanScreenState extends State<PemeriksaanRalanScreen>
                     Expanded(
                       child: Column(
                         children: [
-                          // Tab gaya referensi Majoo: tinggi 44, font 16 (aktif
-                          // tebal hijau, lainnya biasa), garis
-                          // bawah 2, padding tab 12, jarak kiri 20.
                           Container(
-                            height: 44,
+                            height: 48,
                             width: double.infinity,
-                            color: Colors.white,
-                            padding: const EdgeInsets.only(left: 8),
+                            decoration: const BoxDecoration(
+                              color: Colors.white,
+                              border: Border(bottom: BorderSide(color: kLine)),
+                            ),
+                            padding: const EdgeInsets.only(left: 12),
                             child: TabBar(
                               controller: _tabController,
                               isScrollable: true,
                               tabAlignment: TabAlignment.start,
                               labelColor: kPrimary,
-                              unselectedLabelColor: kText,
+                              unselectedLabelColor: kTextMuted,
                               indicatorColor: kPrimary,
-                              indicatorWeight: 2,
+                              indicatorWeight: 2.5,
                               indicatorSize: TabBarIndicatorSize.tab,
                               dividerColor: Colors.transparent,
-                              labelPadding: const EdgeInsets.symmetric(horizontal: 12),
-                              // Tab terpilih tebal hijau; lainnya biasa (tidak tebal).
-                              labelStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                              unselectedLabelStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w400),
-                              tabs: _tabs.map((t) => Tab(height: 44, text: t)).toList(),
+                              labelPadding: const EdgeInsets.symmetric(horizontal: 14),
+                              labelStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                              unselectedLabelStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+                              tabs: _tabs.map((t) => Tab(height: 48, text: t)).toList(),
                             ),
                           ),
                   Expanded(
-                    child: TabBarView(
+                    child: _LazyFadeTabView(
                       controller: _tabController,
-                      children: [
+                      builders: [
                         // Status di sidebar ikut berubah jadi "Sudah" begitu
                         // SOAP tersimpan.
                         if (_on('soap'))
-                        _SoapRalanTab(
-                            patient: patient,
-                            onStatusChanged: () => setState(() {}),
-                            onLanjutResep: _lanjutInputResep),
+                          () => _SoapRalanTab(
+                              patient: patient,
+                              onStatusChanged: () => setState(() {}),
+                              onLanjutResep: _lanjutInputResep),
                         if (_on('resep'))
-                        ResepTab(
-                            patient: _asRanap,
-                            ralan: true,
-                            kdDokter: patient.kdDokter,
-                            openRequest: _resepOpenRequest),
-                        if (_canAccessUsg && _on('usg'))
-                          RadTab(
+                          () => ResepTab(
                               patient: _asRanap,
-                              flat: true, kategoriUsg: true,
+                              ralan: true,
+                              kdDokter: patient.kdDokter,
+                              openRequest: _resepOpenRequest),
+                        if (_canAccessUsg && _on('usg'))
+                          () => RadTab(
+                              patient: _asRanap,
+                              flat: true,
+                              kategoriUsg: true,
                               kdDokter: patient.kdDokter,
                               nmDokter: patient.nmDokter,
                               userNip: widget.user.nip),
                         if (_on('tindakan'))
-                        TindakanTab(
-                            patient: _asRanap,
-                            ralan: true,
-                            kdDokter: patient.kdDokter,
-                            kdPj: patient.kdPj,
-                            userNip: widget.user.nip),
+                          () => TindakanTab(
+                              patient: _asRanap,
+                              ralan: true,
+                              kdDokter: patient.kdDokter,
+                              kdPj: patient.kdPj,
+                              userNip: widget.user.nip),
                         if (_on('lab'))
-                        LabTab(
-                            patient: _asRanap,
-                            flat: true,
-                            kdDokter: patient.kdDokter,
-                            kdPj: patient.kdPj),
+                          () => LabTab(
+                              patient: _asRanap,
+                              flat: true,
+                              kdDokter: patient.kdDokter,
+                              kdPj: patient.kdPj),
                         if (_on('rad'))
-                        RadTab(
-                            patient: _asRanap,
-                            flat: true,
-                            kdDokter: patient.kdDokter,
-                            nmDokter: patient.nmDokter,
-                            kdPj: patient.kdPj),
+                          () => RadTab(
+                              patient: _asRanap,
+                              flat: true,
+                              kdDokter: patient.kdDokter,
+                              nmDokter: patient.nmDokter,
+                              kdPj: patient.kdPj),
                         if (_on('diagnosa'))
-                        DiagnosaTab(
-                            patient: _asRanap, flat: true, bisaInput: true),
+                          () => DiagnosaTab(
+                              patient: _asRanap, flat: true, bisaInput: true),
                         if (_on('catatan'))
-                        CatatanDokterTab(
-                            noRawat: patient.noRawat,
-                            kdDokter: patient.kdDokter),
+                          () => CatatanDokterTab(
+                              noRawat: patient.noRawat,
+                              kdDokter: patient.kdDokter),
                         if (_on('billing'))
-                        BillingTab(noRawat: patient.noRawat),
+                          () => BillingTab(noRawat: patient.noRawat),
                       ],
                     ),
                   ),
@@ -289,8 +304,9 @@ class _PemeriksaanRalanScreenState extends State<PemeriksaanRalanScreen>
   }
 }
 
-/// Navbar tosca pemeriksaan poli: ← kembali, avatar, nama + pil
-/// (No. RM · umur · cara bayar), dokter, tombol Selesai.
+/// Navbar pemeriksaan poli — permukaan putih tenang, avatar inisial, identitas
+/// pasien kontras tinggi, dan tombol Selesai berbingkai agar tidak menyaingi
+/// CTA primer (Simpan SOAP / Input Resep) di dalam konten.
 class _NavbarRalan extends StatelessWidget {
   final PoliPatient patient;
   final VoidCallback onSelesai;
@@ -300,23 +316,35 @@ class _NavbarRalan extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bayar = patient.pngJawab.isEmpty ? 'UMUM' : patient.pngJawab;
+    final initials = _patientInitials(patient.nmPasien);
     return Container(
-      height: 60,
+      height: 64,
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      color: kPrimary,
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(bottom: BorderSide(color: kLine)),
+      ),
       child: Row(
         children: [
           IconButton(
             tooltip: 'Kembali',
-            icon: const Icon(Icons.arrow_back, color: Colors.white, size: 24),
+            icon: const Icon(Icons.arrow_back_rounded, color: kText, size: 22),
             onPressed: () => Navigator.of(context).pop(),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 8),
           Container(
             width: 40,
             height: 40,
-            decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-            child: const Icon(Icons.person, size: 24, color: kPrimaryDark),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: kPrimarySoft,
+              shape: BoxShape.circle,
+              border: Border.all(color: kPrimary.withValues(alpha: 0.2)),
+            ),
+            child: Text(
+              initials,
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: kPrimary),
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -324,15 +352,21 @@ class _NavbarRalan extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(patient.nmPasien.isEmpty ? '-' : patient.nmPasien, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Colors.white)),
-                const SizedBox(height: 3),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(999)),
-                  child: Text(
-                    'No. RM ${patient.noRkmMedis}${patient.umur.isEmpty ? '' : ' · ${patient.umur}'} · $bayar',
-                    style: const TextStyle(fontSize: 11, color: kText),
+                Text(
+                  patient.nmPasien.isEmpty ? '-' : patient.nmPasien,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, letterSpacing: -0.2, color: kText),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'No. RM ${patient.noRkmMedis}${patient.umur.isEmpty ? '' : '  ·  ${patient.umur}'}  ·  $bayar',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: kTextSub,
+                    fontFeatures: [FontFeature.tabularFigures()],
                   ),
                 ),
               ],
@@ -340,31 +374,37 @@ class _NavbarRalan extends StatelessWidget {
           ),
           if (onInfo != null)
             IconButton(
-              icon: const Icon(Icons.info_outline, size: 22, color: Colors.white),
+              icon: const Icon(Icons.info_outline_rounded, size: 22, color: kTextSub),
               tooltip: 'Informasi Pasien',
               onPressed: onInfo,
             )
-          else ...[
-            Text(patient.nmDokter.isEmpty ? '-' : patient.nmDokter,
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: Colors.white)),
+          else if (patient.nmDokter.isNotEmpty) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: kSurfaceSubtle,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: kLine),
+              ),
+              child: Text(
+                patient.nmDokter,
+                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: kTextSub),
+              ),
+            ),
           ],
           const SizedBox(width: 12),
-          Material(
-            color: kPrimaryDark,
-            borderRadius: BorderRadius.circular(6),
-            child: InkWell(
-              onTap: onSelesai,
-              borderRadius: BorderRadius.circular(6),
-              child: const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                child: Row(
-                  children: [
-                    Icon(Icons.check_circle_outline, size: 20, color: Colors.white),
-                    SizedBox(width: 8),
-                    Text('Selesai', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.white)),
-                  ],
-                ),
-              ),
+          OutlinedButton.icon(
+            onPressed: onSelesai,
+            icon: Icon(Icons.check_circle_outline_rounded, size: 18, color: kPrimary),
+            label: const Text('Selesai'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: kText,
+              backgroundColor: Colors.white,
+              side: const BorderSide(color: kInputBorder),
+              minimumSize: const Size(0, 40),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
             ),
           ),
         ],
@@ -413,26 +453,34 @@ class _PatientInfo extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            height: 44, // sejajar dgn baris tab (44)
+            height: 48, // sejajar tepat dgn baris tab (48)
             padding: const EdgeInsets.symmetric(horizontal: 16),
             decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: kLine))),
             child: Row(
               children: [
-                const Expanded(child: Text('Data Pasien', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: kText))),
+                const Expanded(child: Text('Data Pasien', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: kText))),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
-                    color: sudah ? kPrimarySoft : const Color(0xFFFEE2E2),
-                    borderRadius: BorderRadius.circular(999),
+                    color: sudah ? kPrimarySoft : const Color(0xFFFEF3F2),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: sudah ? kPrimary.withValues(alpha: 0.25) : const Color(0xFFFECDCA)),
                   ),
-                  child: Text(statusText, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: sudah ? kPrimaryDark : const Color(0xFFDC2626))),
+                  child: Text(
+                    statusText,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: sudah ? kPrimary : const Color(0xFFB42318),
+                    ),
+                  ),
                 ),
               ],
             ),
           ),
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+              padding: const EdgeInsets.all(16),
               children: [
                 _row('Jenis Kelamin', jk == 'L' ? 'Laki-laki' : (jk == 'P' ? 'Perempuan' : jk)),
                 _row('Tempat, Tanggal Lahir', _ttl),
@@ -440,31 +488,44 @@ class _PatientInfo extends StatelessWidget {
                 _row('Alamat', _s('alamat')),
                 _row('Pendidikan', _s('pnd')),
                 _row('Nama Ibu Kandung', _s('nm_ibu')),
-                const Padding(padding: EdgeInsets.only(bottom: 12), child: Divider(height: 1, color: kLine)),
-                _row('No. Rawat', patient.noRawat),
-                _row('Tanggal & Jam', '${patient.tglRegistrasi} | ${patient.jamReg}'),
+                const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Divider(height: 1, color: kLine)),
+                _row('No. Rawat', patient.noRawat, tabular: true),
+                _row('Tanggal & Jam', '${patient.tglRegistrasi} · ${patient.jamReg}', tabular: true),
                 _row('Poliklinik', patient.nmPoli),
                 _row('Cara Bayar', patient.pngJawab.isEmpty ? 'UMUM' : patient.pngJawab),
               ],
             ),
           ),
-          Material(
-            color: kPrimary,
-            child: InkWell(
-              onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => RiwayatPerawatanScreen(noRkmMedis: patient.noRkmMedis, nmPasien: patient.nmPasien),
-              )),
-              child: const SizedBox(
-                height: 64,
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 16),
-                  child: Row(
-                    children: [
-                      Icon(Icons.history, color: Colors.white, size: 22),
-                      SizedBox(width: 10),
-                      Expanded(child: Text('Riwayat Pasien', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.white))),
-                      Icon(Icons.chevron_right, color: Colors.white, size: 24),
-                    ],
+          // Footer Riwayat Pasien — permukaan putih bersih dgn aksen ikon
+          // primer (bukan blok hijau besar yg berebut perhatian dgn CTA).
+          Container(
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              border: Border(top: BorderSide(color: kLine)),
+            ),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => RiwayatPerawatanScreen(noRkmMedis: patient.noRkmMedis, nmPasien: patient.nmPasien),
+                )),
+                child: SizedBox(
+                  height: 56,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Row(
+                      children: [
+                        Icon(Icons.history_rounded, color: kPrimary, size: 20),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Text(
+                            'Riwayat Pasien',
+                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: kText),
+                          ),
+                        ),
+                        const Icon(Icons.chevron_right_rounded, color: kTextMuted, size: 20),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -475,15 +536,25 @@ class _PatientInfo extends StatelessWidget {
     );
   }
 
-  Widget _row(String label, String value) {
+  Widget _row(String label, String value, {bool tabular = false}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: const TextStyle(fontSize: 11, color: kTextMuted)),
-          const SizedBox(height: 2),
-          Text(value.isEmpty ? '-' : value, style: const TextStyle(fontSize: 13, color: kText), maxLines: 3, overflow: TextOverflow.ellipsis),
+          Text(label, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500, color: kTextMuted)),
+          const SizedBox(height: 4),
+          Text(
+            value.isEmpty ? '-' : value,
+            style: TextStyle(
+              fontSize: 13,
+              color: kText,
+              height: 1.35,
+              fontFeatures: tabular ? const [FontFeature.tabularFigures()] : null,
+            ),
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+          ),
         ],
       ),
     );
@@ -687,9 +758,10 @@ class _SoapRalanTabState extends State<_SoapRalanTab>
     _kesadaran = _kKesadaran.contains(item.kesadaran)
         ? item.kesadaran
         : _kKesadaran.first;
-    if (_scroll.hasClients)
+    if (_scroll.hasClients) {
       _scroll.animateTo(0,
           duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+    }
   }
 
   void _edit(SoapItem item) {
@@ -784,17 +856,16 @@ class _SoapRalanTabState extends State<_SoapRalanTab>
       final lanjut = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-          icon:
-              const Icon(Icons.check_circle_outline, size: 48, color: _kGreen),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          icon: Icon(Icons.check_circle_outline_rounded, size: 48, color: kPrimary),
           title: const Text('Berhasil!',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: kText)),
           content: Text(
               editing != null
                   ? 'SOAP berhasil diupdate!'
                   : 'SOAP berhasil disimpan!',
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 13)),
+              style: const TextStyle(fontSize: 13, color: kTextSub)),
           actionsAlignment: MainAxisAlignment.center,
           actions: [
             SizedBox(
@@ -802,28 +873,26 @@ class _SoapRalanTabState extends State<_SoapRalanTab>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  ElevatedButton(
+                  FilledButton(
                     onPressed: () => Navigator.of(ctx).pop(true),
-                    style: ElevatedButton.styleFrom(
-                        backgroundColor: _kGreen,
+                    style: FilledButton.styleFrom(
+                        backgroundColor: kPrimary,
                         foregroundColor: Colors.white,
-                        elevation: 0,
+                        minimumSize: const Size(0, 44),
                         shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(2)),
-                        padding: const EdgeInsets.symmetric(vertical: 12)),
+                            borderRadius: BorderRadius.circular(8))),
                     child: const Text('Lanjut Input Resep',
-                        style: TextStyle(fontSize: 13)),
+                        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
                   ),
                   const SizedBox(height: 8),
-                  ElevatedButton(
+                  OutlinedButton(
                     onPressed: () => Navigator.of(ctx).pop(false),
-                    style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF6B7280),
-                        foregroundColor: Colors.white,
-                        elevation: 0,
+                    style: OutlinedButton.styleFrom(
+                        foregroundColor: kText,
+                        side: const BorderSide(color: kInputBorder),
+                        minimumSize: const Size(0, 44),
                         shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(2)),
-                        padding: const EdgeInsets.symmetric(vertical: 12)),
+                            borderRadius: BorderRadius.circular(8))),
                     child: const Text('Tidak, tutup',
                         style: TextStyle(fontSize: 13)),
                   ),
@@ -916,29 +985,29 @@ class _SoapRalanTabState extends State<_SoapRalanTab>
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-          color: const Color(0xFFEBFAED),
-          border: Border.all(color: _kGreen),
-          borderRadius: BorderRadius.circular(4)),
+          color: kPrimarySoft,
+          border: Border.all(color: kPrimary.withValues(alpha: 0.4)),
+          borderRadius: BorderRadius.circular(8)),
       child: Row(
         children: [
           Expanded(
             child: Text(
               'Mode Edit — mengubah data SOAP/CPPT tanggal ${e.tglPerawatan} ${e.jamRawat}. Tanggal/Jam dikunci karena jadi kunci data.',
-              style: const TextStyle(fontSize: 12, color: Color(0xFF065F46)),
+              style: TextStyle(fontSize: 12, color: kPrimaryDark),
             ),
           ),
           const SizedBox(width: 12),
           OutlinedButton(
             onPressed: _clearForm,
             style: OutlinedButton.styleFrom(
-                side: const BorderSide(color: _kGreen),
+                side: BorderSide(color: kPrimary.withValues(alpha: 0.4)),
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(4)),
-                minimumSize: Size.zero,
+                    borderRadius: BorderRadius.circular(8)),
+                minimumSize: const Size(0, 34),
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6)),
-            child: const Text('Batal Edit',
-                style: TextStyle(fontSize: 12, color: Color(0xFF065F46))),
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6)),
+            child: Text('Batal Edit',
+                style: TextStyle(fontSize: 12, color: kPrimaryDark)),
           ),
         ],
       ),
@@ -962,53 +1031,56 @@ class _SoapRalanTabState extends State<_SoapRalanTab>
             lines: 3,
             maxLength: 2000,
             hint: 'Hasil pemeriksaan fisik...'),
-        const SizedBox(height: 10),
+        const SizedBox(height: 16),
+        const Text('TANDA VITAL',
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 0.5, color: kTextMuted)),
+        const SizedBox(height: 8),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
                 child: _field('Suhu', _suhu,
-                    history: 'suhu_history', maxLength: 5)),
+                    history: 'suhu_history', maxLength: 5, suffix: '°C')),
             const SizedBox(width: 8),
             Expanded(
                 child: _field('Tensi', _tensi,
-                    history: 'tensi_history', maxLength: 8, hint: '120/80')),
+                    history: 'tensi_history', maxLength: 8, hint: '120/80', suffix: 'mmHg')),
             const SizedBox(width: 8),
             Expanded(
-                child: _field('BB (Kg)', _berat,
-                    history: 'berat_history', maxLength: 5)),
+                child: _field('BB', _berat,
+                    history: 'berat_history', maxLength: 5, suffix: 'kg')),
             const SizedBox(width: 8),
             Expanded(
-                child: _field('TB (cm)', _tinggi,
-                    history: 'tinggi_history', maxLength: 5)),
+                child: _field('TB', _tinggi,
+                    history: 'tinggi_history', maxLength: 5, suffix: 'cm')),
           ],
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
                 child: _field('Nadi', _nadi,
-                    history: 'nadi_history', maxLength: 3)),
+                    history: 'nadi_history', maxLength: 3, suffix: '/mnt')),
             const SizedBox(width: 8),
             Expanded(
                 child: _field('Respirasi', _respirasi,
-                    history: 'respirasi_history', maxLength: 3)),
+                    history: 'respirasi_history', maxLength: 3, suffix: '/mnt')),
             const SizedBox(width: 8),
-            Expanded(child: _field('SpO2', _spo2, maxLength: 3)),
+            Expanded(child: _field('SpO2', _spo2, maxLength: 3, suffix: '%')),
             const SizedBox(width: 8),
-            Expanded(child: _field('L.P. (cm)', _lingkarPerut, maxLength: 5)),
+            Expanded(child: _field('L.P.', _lingkarPerut, maxLength: 5, suffix: 'cm')),
           ],
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-                flex: 2, child: _field('GCS (E,V,M)', _gcs, maxLength: 10)),
+                flex: 2, child: _field('GCS (E,V,M)', _gcs, maxLength: 10, hint: '15')),
             const SizedBox(width: 8),
             Expanded(
-              flex: 3,
+              flex: 4,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1018,11 +1090,10 @@ class _SoapRalanTabState extends State<_SoapRalanTab>
                     isExpanded: true,
                     decoration: const InputDecoration(
                         isDense: true,
-                        border: OutlineInputBorder(),
                         contentPadding:
-                            EdgeInsets.symmetric(horizontal: 10, vertical: 10)),
+                            EdgeInsets.symmetric(horizontal: 12, vertical: 10)),
                     style:
-                        const TextStyle(fontSize: 13, color: Color(0xFF111827)),
+                        const TextStyle(fontSize: 13, color: kText),
                     items: _kKesadaran
                         .map((k) => DropdownMenuItem(
                             value: k,
@@ -1034,10 +1105,12 @@ class _SoapRalanTabState extends State<_SoapRalanTab>
                 ],
               ),
             ),
-            const SizedBox(width: 8),
-            Expanded(flex: 3, child: _field('Alergi', _alergi, maxLength: 80)),
           ],
         ),
+        const SizedBox(height: 12),
+        _field('Alergi', _alergi,
+            maxLength: 80,
+            hint: 'Tidak ada alergi atau tulis obat / makanan...'),
       ],
     );
     final kanan = Column(
@@ -1064,10 +1137,8 @@ class _SoapRalanTabState extends State<_SoapRalanTab>
       ],
     );
     return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(6)),
+      padding: const EdgeInsets.all(20),
+      decoration: _cardDecoration(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1080,24 +1151,54 @@ class _SoapRalanTabState extends State<_SoapRalanTab>
                 Expanded(child: kanan)
               ],
             )
-          else ...[kiri, const SizedBox(height: 10), kanan],
-          const SizedBox(height: 16),
+          else ...[kiri, const SizedBox(height: 12), kanan],
+          const SizedBox(height: 20),
+          // Hierarki aksi tunggal: 1 CTA primer solid (Simpan SOAP),
+          // 1 sekunder berbingkai (Lihat SOAPIE), 1 tersier ringan (Reset).
+          // Tombol Selesai duplikat dihapus (cukup 1 di navbar kanan atas).
           Wrap(
             spacing: 8,
             runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              _actionBtn(
+              FilledButton(
+                onPressed: _saving ? null : _submit,
+                style: FilledButton.styleFrom(
+                  backgroundColor: kPrimary,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size(0, 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+                child: Text(
                   _saving
                       ? 'Menyimpan...'
-                      : (_editing != null ? 'Update SOAP' : 'Simpan SOAP/CPPT'),
-                  _kGreen,
-                  _saving ? null : _submit),
-              _actionBtn('Clear', const Color(0xFF6B7280), _clearForm),
-              // SOAPIE — riwayat SOAPIE kunjungan sebelumnya (padanan tombol
-              // SOAPIE + RiwayatSoapieModal di web); Copy -> isi ke form.
-              _actionBtn('SOAPIE', const Color(0xFF6B7280), _openSoapie),
-              _actionBtn('Selesai', kPrimaryDark,
-                  () => Navigator.of(context).pop()),
+                      : (_editing != null ? 'Update SOAP' : 'Simpan SOAP'),
+                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                ),
+              ),
+              OutlinedButton(
+                onPressed: _openSoapie,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: kText,
+                  backgroundColor: Colors.white,
+                  side: const BorderSide(color: kInputBorder),
+                  minimumSize: const Size(0, 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
+                ),
+                child: const Text('Lihat SOAPIE'),
+              ),
+              TextButton(
+                onPressed: _clearForm,
+                style: TextButton.styleFrom(
+                  foregroundColor: kTextMuted,
+                  minimumSize: const Size(0, 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                ),
+                child: const Text('Reset'),
+              ),
             ],
           ),
           if (_formError != null) ...[
@@ -1106,30 +1207,16 @@ class _SoapRalanTabState extends State<_SoapRalanTab>
               width: double.infinity,
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                  color: const Color(0xFFFEE2E2),
-                  border: Border.all(color: const Color(0xFFFCA5A5)),
-                  borderRadius: BorderRadius.circular(4)),
+                  color: const Color(0xFFFEF3F2),
+                  border: Border.all(color: const Color(0xFFFECDCA)),
+                  borderRadius: BorderRadius.circular(8)),
               child: Text(_formError!,
                   style:
-                      const TextStyle(fontSize: 12, color: Color(0xFF991B1B))),
+                      const TextStyle(fontSize: 12, color: Color(0xFFB42318))),
             ),
           ],
         ],
       ),
-    );
-  }
-
-  Widget _actionBtn(String label, Color color, VoidCallback? onPressed) {
-    return ElevatedButton(
-      onPressed: onPressed,
-      style: ElevatedButton.styleFrom(
-        backgroundColor: color,
-        foregroundColor: Colors.white,
-        elevation: 0,
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-      ),
-      child: Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
     );
   }
 
@@ -1157,6 +1244,7 @@ class _SoapRalanTabState extends State<_SoapRalanTab>
       int lines = 1,
       int? maxLength,
       String? hint,
+      String? suffix,
       String? history}) {
     Widget input(TextEditingController c, FocusNode? focus) => TextField(
           controller: c,
@@ -1166,14 +1254,18 @@ class _SoapRalanTabState extends State<_SoapRalanTab>
           maxLength: maxLength,
           decoration: InputDecoration(
             hintText: hint,
-            hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF9CA3AF)),
+            suffixText: suffix,
+            suffixStyle: const TextStyle(fontSize: 11.5, color: Color(0xFF98A2B3)),
             isDense: true,
             counterText: '',
-            border: const OutlineInputBorder(),
             contentPadding:
                 const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
           ),
-          style: const TextStyle(fontSize: 13),
+          style: TextStyle(
+            fontSize: 13,
+            color: kText,
+            fontFeatures: suffix != null ? const [FontFeature.tabularFigures()] : null,
+          ),
         );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1208,7 +1300,7 @@ class _SoapRalanTabState extends State<_SoapRalanTab>
                       shrinkWrap: true,
                       itemCount: options.length,
                       separatorBuilder: (_, __) =>
-                          const Divider(height: 1, color: _kBorder),
+                          const Divider(height: 1, color: kLine),
                       itemBuilder: (context, i) {
                         final option = options.elementAt(i);
                         return InkWell(
@@ -1243,20 +1335,18 @@ class _SoapRalanTabState extends State<_SoapRalanTab>
                 child:
                     Text(text, style: TextStyle(fontSize: 12, color: color))));
     return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(6)),
+      padding: const EdgeInsets.all(16),
+      decoration: _cardDecoration(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Riwayat SOAP/CPPT',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+          const Text('Riwayat SOAP / CPPT',
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: kText)),
           const SizedBox(height: 8),
           if (_loadingRiwayat)
-            empty('Memuat...')
+            const ClinicalInlineSkeleton(lines: 3)
           else if (_riwayatError != null)
-            empty(_riwayatError!, color: const Color(0xFFDC2626))
+            empty(_riwayatError!, color: const Color(0xFFB42318))
           else if (_riwayat.isEmpty)
             empty(
                 'Belum ada data SOAP/CPPT — catatan perkembangan pasien ini belum tersimpan.')
@@ -1274,32 +1364,36 @@ class _SoapRalanTabState extends State<_SoapRalanTab>
 
   Widget _buildLastSoapie() {
     final last = _lastSoapie;
-    final box = BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(6));
-    if (_loadingLast || last == null) {
+    final box = _cardDecoration();
+    if (_loadingLast) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(20),
+        decoration: box,
+        child: const ClinicalInlineSkeleton(lines: 5),
+      );
+    }
+    if (last == null) {
       return Container(
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 32),
         decoration: box,
-        child: Text(_loadingLast ? 'Memuat...' : 'Belum ada riwayat SOAPIE',
+        child: const Text('Belum ada riwayat SOAPIE',
             textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))),
+            style: TextStyle(fontSize: 12.5, color: kTextMuted)),
       );
     }
     final tgl = soapDateToApi(last.tglPerawatan).split('-').reversed.join('/');
     Widget section(String label, String value) => Padding(
-          padding: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.only(bottom: 12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(label,
-                  style:
-                      const TextStyle(fontSize: 11, color: Color(0xFF6B7280))),
+                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500, color: kTextMuted)),
               const SizedBox(height: 2),
               Text(value.isEmpty ? '-' : value,
-                  style: const TextStyle(
-                      fontSize: 12, height: 1.5, color: Color(0xFF111827))),
+                  style: const TextStyle(fontSize: 12.5, height: 1.45, color: kText)),
             ],
           ),
         );
@@ -1307,13 +1401,13 @@ class _SoapRalanTabState extends State<_SoapRalanTab>
           child: Text.rich(
             TextSpan(
                 text: '$label: ',
-                style: const TextStyle(color: Color(0xFF9CA3AF)),
+                style: const TextStyle(color: kTextMuted),
                 children: [
                   TextSpan(
                       text: '${value.isEmpty ? '-' : value}$unit',
-                      style: const TextStyle(color: Color(0xFF374151)))
+                      style: const TextStyle(color: kText, fontWeight: FontWeight.w500))
                 ]),
-            style: const TextStyle(fontSize: 11),
+            style: const TextStyle(fontSize: 11.5, fontFeatures: [FontFeature.tabularFigures()]),
           ),
         );
     return Container(
@@ -1322,28 +1416,27 @@ class _SoapRalanTabState extends State<_SoapRalanTab>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+            padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
             decoration: const BoxDecoration(
-                border: Border(bottom: BorderSide(color: _kBorder))),
+                border: Border(bottom: BorderSide(color: kLine))),
             child: Row(
               children: [
                 const Expanded(
                     child: Text('Riwayat Kunjungan Terakhir',
-                        style:
-                            TextStyle(fontSize: 12, color: Color(0xFF111827)))),
-                ElevatedButton(
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: kText))),
+                OutlinedButton.icon(
                   onPressed: () => _copy(last, excludePlanning: true),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: _kGreen,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    minimumSize: Size.zero,
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(4)),
+                  icon: Icon(Icons.copy_outlined, size: 13, color: kPrimary),
+                  label: const Text('Salin'),
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: kPrimarySoft,
+                    foregroundColor: kPrimary,
+                    side: BorderSide(color: kPrimary.withValues(alpha: 0.25)),
+                    minimumSize: const Size(0, 32),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                    textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                   ),
-                  child: const Text('Copy', style: TextStyle(fontSize: 11)),
                 ),
               ],
             ),
@@ -1353,10 +1446,12 @@ class _SoapRalanTabState extends State<_SoapRalanTab>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('$tgl ${_jam(last.jamRawat)}',
+                Text('$tgl · ${_jam(last.jamRawat)}',
                     style: const TextStyle(
-                        fontSize: 11, color: Color(0xFF6B7280))),
-                const SizedBox(height: 10),
+                        fontSize: 11.5,
+                        color: kTextMuted,
+                        fontFeatures: [FontFeature.tabularFigures()])),
+                const SizedBox(height: 12),
                 section('Keluhan', last.keluhan),
                 section('Pemeriksaan', last.pemeriksaan),
                 section('Asesmen', last.penilaian),
@@ -1365,22 +1460,32 @@ class _SoapRalanTabState extends State<_SoapRalanTab>
                   section('Instruksi/Implementasi', last.instruksi),
                 if (last.evaluasi.isNotEmpty)
                   section('Evaluasi', last.evaluasi),
-                const Divider(height: 1, color: _kBorder),
-                const SizedBox(height: 10),
-                Row(children: [
-                  vital('TD', last.tensi, ''),
-                  vital('Suhu', last.suhuTubuh, '°C')
-                ]),
-                const SizedBox(height: 6),
-                Row(children: [
-                  vital('Nadi', last.nadi, '/mnt'),
-                  vital('RR', last.respirasi, '/mnt')
-                ]),
-                const SizedBox(height: 6),
-                Row(children: [
-                  vital('TB', last.tinggi, ' cm'),
-                  vital('BB', last.berat, ' kg')
-                ]),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: kSurfaceSubtle,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: kLine),
+                  ),
+                  child: Column(
+                    children: [
+                      Row(children: [
+                        vital('TD', last.tensi, ''),
+                        vital('Suhu', last.suhuTubuh, '°C')
+                      ]),
+                      const SizedBox(height: 6),
+                      Row(children: [
+                        vital('Nadi', last.nadi, '/mnt'),
+                        vital('RR', last.respirasi, '/mnt')
+                      ]),
+                      const SizedBox(height: 6),
+                      Row(children: [
+                        vital('TB', last.tinggi, ' cm'),
+                        vital('BB', last.berat, ' kg')
+                      ]),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
@@ -1449,9 +1554,9 @@ class _RiwayatCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: editing ? const Color(0xFFEBFAED) : const Color(0xFFF4F5F5),
-        border: Border.all(color: editing ? _kGreen : Colors.transparent),
-        borderRadius: BorderRadius.circular(4),
+        color: editing ? kPrimarySoft : kSurfaceSubtle,
+        border: Border.all(color: editing ? kPrimary : kLine),
+        borderRadius: BorderRadius.circular(8),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1488,6 +1593,84 @@ class _RiwayatCard extends StatelessWidget {
           if (item.instruksi.isNotEmpty) line('I', item.instruksi),
           if (item.evaluasi.isNotEmpty) line('E', item.evaluasi),
         ],
+      ),
+    );
+  }
+}
+
+/// Lazy-mounted tab container with a calm 220ms fade + subtle vertical glide
+/// (Curves.easeOutCubic). Tabs are instantiated only on first visit and kept
+/// alive afterwards so switching back is instantaneous without sliding past
+/// intermediate tabs.
+class _LazyFadeTabView extends StatefulWidget {
+  final TabController controller;
+  final List<Widget Function()> builders;
+  const _LazyFadeTabView({required this.controller, required this.builders});
+
+  @override
+  State<_LazyFadeTabView> createState() => _LazyFadeTabViewState();
+}
+
+class _LazyFadeTabViewState extends State<_LazyFadeTabView>
+    with SingleTickerProviderStateMixin {
+  late int _index;
+  late List<Widget?> _built;
+  late final AnimationController _anim = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
+    value: 1,
+  );
+  late final Animation<double> _fade = CurvedAnimation(
+    parent: _anim,
+    curve: Curves.easeOutCubic,
+  );
+  late final Animation<Offset> _slide = Tween<Offset>(
+    begin: const Offset(0, 0.012),
+    end: Offset.zero,
+  ).animate(_fade);
+
+  @override
+  void initState() {
+    super.initState();
+    _index = widget.controller.index;
+    _built = List<Widget?>.filled(widget.builders.length, null);
+    if (_built.isNotEmpty) {
+      _built[_index] = widget.builders[_index]();
+    }
+    widget.controller.addListener(_onTabChange);
+  }
+
+  void _onTabChange() {
+    final next = widget.controller.index;
+    if (next == _index || next < 0 || next >= _built.length) return;
+    setState(() {
+      _index = next;
+      _built[next] ??= widget.builders[next]();
+    });
+    _anim.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onTabChange);
+    _anim.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_built.isEmpty) return const SizedBox.shrink();
+    return FadeTransition(
+      opacity: _fade,
+      child: SlideTransition(
+        position: _slide,
+        child: IndexedStack(
+          index: _index,
+          children: [
+            for (var i = 0; i < _built.length; i++)
+              _built[i] ?? const SizedBox.shrink(),
+          ],
+        ),
       ),
     );
   }

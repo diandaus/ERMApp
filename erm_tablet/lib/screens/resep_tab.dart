@@ -3,6 +3,8 @@ import '../models/ranap_patient.dart';
 import '../models/resep_ranap_item.dart';
 import '../services/api_client.dart';
 import '../services/resep_ranap_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/clinical_ui.dart';
 import '../widgets/resep_input_panel.dart';
 
 const kBorder = Color(0xFFE6E8E8);
@@ -193,17 +195,17 @@ class _ResepTabState extends State<ResepTab> {
     }
   }
 
-  Widget _tombol(String label, Color color, VoidCallback onPressed) => ElevatedButton.icon(
+  Widget _tombol(String label, Color color, VoidCallback onPressed) => FilledButton.icon(
         onPressed: onPressed,
-        icon: const Icon(Icons.add, size: 20, color: Colors.white),
-        label: Text(label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-        style: ElevatedButton.styleFrom(
+        icon: const Icon(Icons.add_rounded, size: 18, color: Colors.white),
+        label: Text(label, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+        style: FilledButton.styleFrom(
           backgroundColor: color,
           foregroundColor: Colors.white,
           elevation: 0,
           minimumSize: const Size(0, 44),
           padding: const EdgeInsets.symmetric(horizontal: 18),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         ),
       );
 
@@ -214,11 +216,24 @@ class _ResepTabState extends State<ResepTab> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-          child: Wrap(spacing: 10, runSpacing: 10, children: [
-            _tombol('Input Resep', const Color(0xFF04C99E), _openInput),
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+          child: Wrap(spacing: 10, runSpacing: 8, children: [
+            _tombol('Input Resep', kPrimary, _openInput),
             // Khusus Rawat Inap, sejajar "+ Input Resep" (sama dgn web).
-            if (!widget.ralan) _tombol('Resep Pulang', const Color(0xFF16A34A), _openResepPulang),
+            if (!widget.ralan)
+              OutlinedButton.icon(
+                onPressed: _openResepPulang,
+                icon: Icon(Icons.add_rounded, size: 18, color: kPrimary),
+                label: const Text('Resep Pulang'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: kText,
+                  backgroundColor: Colors.white,
+                  side: const BorderSide(color: kInputBorder),
+                  minimumSize: const Size(0, 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+              ),
           ]),
         ),
         Expanded(child: _buildRiwayat()),
@@ -230,23 +245,22 @@ class _ResepTabState extends State<ResepTab> {
     return RefreshIndicator(
       onRefresh: _load,
       child: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const ClinicalListSkeleton(cards: 2, rowsPerCard: 3)
           : _error != null
-              ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, style: const TextStyle(fontSize: 13, color: Color(0xFFDC2626)))))
+              ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, style: const TextStyle(fontSize: 13, color: Color(0xFFB42318)))))
               : _list.isEmpty && _pulang.isEmpty
                   ? ListView(
-                      padding: const EdgeInsets.all(24),
+                      padding: const EdgeInsets.all(20),
                       children: const [
-                        SizedBox(height: 60),
-                        Icon(Icons.medication_outlined, size: 40, color: Color(0xFF9CA3AF)),
-                        SizedBox(height: 12),
-                        Center(child: Text('Belum Ada Permintaan Resep', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF282A2A)))),
-                        SizedBox(height: 4),
-                        Center(child: Text('Belum ada permintaan resep untuk pasien ini.', style: TextStyle(fontSize: 13, color: Color(0xFF9CA3AF)), textAlign: TextAlign.center)),
+                        ClinicalEmptyCard(
+                          icon: Icons.medication_outlined,
+                          title: 'Belum Ada Permintaan Resep',
+                          subtitle: 'Belum ada permintaan resep obat untuk kunjungan pasien ini.',
+                        ),
                       ],
                     )
                   : ListView(
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.all(20),
                       children: [
                         for (final r in _list)
                           _ResepCard(
@@ -287,53 +301,89 @@ class _ResepCard extends StatelessWidget {
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(6)), // tanpa border (sama dgn tab Tindakan)
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: kLine),
+        boxShadow: const [BoxShadow(color: Color(0x0A101828), blurRadius: 8, offset: Offset(0, 2))],
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: kBorder))),
+            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: kLine))),
             child: Row(
               children: [
                 Expanded(
                   child: Wrap(
                     crossAxisAlignment: WrapCrossAlignment.center,
                     spacing: 10,
-                    runSpacing: 4,
+                    runSpacing: 6,
                     children: [
-                      Text(resep.noResep.isEmpty ? '-' : resep.noResep, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Color(0xFF282A2A))),
-                      Text('${_fmtTgl(resep.tglPeresepan)} ${resep.jamPeresepan}', style: const TextStyle(fontSize: 15, color: Color(0xFF4B5150))),
-                      if (resep.nmDokter.isNotEmpty) Text(resep.nmDokter, style: const TextStyle(fontSize: 15, color: Color(0xFF7C3AED))),
+                      Text(
+                        resep.noResep.isEmpty ? '-' : resep.noResep,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: kText,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      Text(
+                        '${_fmtTgl(resep.tglPeresepan)} ${resep.jamPeresepan}',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: kTextSub,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      if (resep.nmDokter.isNotEmpty)
+                        Text(resep.nmDokter, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: kTextSub)),
                       if (retur)
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(color: const Color(0xFFFEE2E2), borderRadius: BorderRadius.circular(999)),
-                          child: const Text('Retur', style: TextStyle(fontSize: 13, color: Color(0xFF991B1B))),
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFEF3F2),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: const Color(0xFFFECDCA)),
+                          ),
+                          child: const Text('Retur', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFFB42318))),
                         ),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(color: belum ? const Color(0xFFFEF3C7) : const Color(0xFFD1FAE5), borderRadius: BorderRadius.circular(999)),
-                        child: Text(belum ? 'Belum Terlayani' : 'Sudah Terlayani', style: TextStyle(fontSize: 13, color: belum ? const Color(0xFF92400E) : const Color(0xFF065F46))),
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: belum ? const Color(0xFFFFFAEB) : kPrimarySoft,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: belum ? const Color(0xFFFEDF89) : kPrimary.withValues(alpha: 0.25)),
+                        ),
+                        child: Text(
+                          belum ? 'Belum Terlayani' : 'Sudah Terlayani',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: belum ? const Color(0xFFB54708) : kPrimary,
+                          ),
+                        ),
                       ),
                     ],
                   ),
                 ),
-                if (belum && onEdit != null) _actionButton('Edit', const Color(0xFFF59E0B), onEdit!),
-                if (belum && onBatalkan != null) _actionButton('Batalkan', const Color(0xFFEF4444), onBatalkan!),
+                if (belum && onEdit != null) _secondaryBtn('Edit', Icons.edit_outlined, onEdit!),
+                if (belum && onBatalkan != null) _dangerBtn('Batalkan', onBatalkan!),
               ],
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (resep.nonRacikan.isNotEmpty) _buildNonRacikan(resep.nonRacikan),
                 for (int i = 0; i < resep.racikan.length; i++)
                   Padding(
-                    padding: EdgeInsets.only(top: i > 0 || resep.nonRacikan.isNotEmpty ? 10 : 0),
+                    padding: EdgeInsets.only(top: i > 0 || resep.nonRacikan.isNotEmpty ? 12 : 0),
                     child: _buildRacikan(resep.racikan[i], i),
                   ),
               ],
@@ -348,8 +398,8 @@ class _ResepCard extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('NON RACIKAN', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF2563EB), letterSpacing: 0.8)),
-        const SizedBox(height: 10),
+        Text('NON RACIKAN', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: kPrimary, letterSpacing: 0.6)),
+        const SizedBox(height: 8),
         _resepTable(
           headers: const ['Nama Obat', 'Jml', 'Aturan Pakai'],
           rows: items
@@ -359,7 +409,7 @@ class _ResepCard extends StatelessWidget {
                     it.aturanPakai.isEmpty ? '-' : it.aturanPakai,
                   ])
               .toList(),
-          col2Color: const Color(0xFF7C3AED),
+          pillCol2: true,
         ),
       ],
     );
@@ -374,12 +424,12 @@ class _ResepCard extends StatelessWidget {
       if (rc.jmlDr > 0) '${rc.jmlDr} bungkus',
     ];
     return Container(
-      padding: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.only(top: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(headerParts.join('  ·  '), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF7C3AED), letterSpacing: 0.4)),
-          const SizedBox(height: 10),
+          Text(headerParts.join('  ·  '), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: kPrimary, letterSpacing: 0.2)),
+          const SizedBox(height: 8),
           _resepTable(
             headers: const ['Nama Obat', 'Kps', 'Jml'],
             rows: rc.detail
@@ -395,46 +445,91 @@ class _ResepCard extends StatelessWidget {
     );
   }
 
-  // Tombol aksi header kartu — flat & nempel satu sama lain, sama dgn web.
-  Widget _actionButton(String label, Color color, VoidCallback onPressed) => Padding(
+  Widget _secondaryBtn(String label, IconData icon, VoidCallback onPressed) => Padding(
         padding: const EdgeInsets.only(left: 8),
-        child: InkWell(
-          onTap: onPressed,
-          borderRadius: BorderRadius.circular(6),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(6)),
-            child: Text(label, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.white)),
+        child: OutlinedButton.icon(
+          onPressed: onPressed,
+          icon: Icon(icon, size: 15, color: kTextSub),
+          label: Text(label),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: kText,
+            backgroundColor: Colors.white,
+            side: const BorderSide(color: kInputBorder),
+            minimumSize: const Size(0, 36),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
           ),
         ),
       );
 
-  Widget _resepTable({required List<String> headers, required List<List<String>> rows, Color? col2Color}) {
-    // Model tabel sama dgn tab Tindakan: garis atas header + garis antar
-    // baris, tanpa garis vertikal/bingkai; header abu tebal.
+  Widget _dangerBtn(String label, VoidCallback onPressed) => Padding(
+        padding: const EdgeInsets.only(left: 8),
+        child: OutlinedButton(
+          onPressed: onPressed,
+          style: OutlinedButton.styleFrom(
+            foregroundColor: const Color(0xFFB42318),
+            backgroundColor: const Color(0xFFFEF3F2),
+            side: const BorderSide(color: Color(0xFFFECDCA)),
+            minimumSize: const Size(0, 36),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+          ),
+          child: Text(label),
+        ),
+      );
+
+  Widget _resepTable({required List<String> headers, required List<List<String>> rows, bool pillCol2 = false}) {
     return Table(
-      border: const TableBorder(top: BorderSide(color: kBorder), horizontalInside: BorderSide(color: kBorder)),
+      border: const TableBorder(top: BorderSide(color: kLine), horizontalInside: BorderSide(color: kLine)),
       columnWidths: const {0: FlexColumnWidth(3), 1: FlexColumnWidth(1), 2: FlexColumnWidth(2)},
       children: [
         TableRow(
-          decoration: BoxDecoration(color: Colors.white),
-          children: headers.map((h) => _tableCell(h, color: const Color(0xFF5F6665), bold: true)).toList(),
+          decoration: const BoxDecoration(color: kSurfaceSubtle),
+          children: headers.map((h) => _tableCell(h, color: kTextMuted, bold: true, size: 12)).toList(),
         ),
         for (final row in rows)
           TableRow(
             children: [
-              _tableCell(row[0], color: const Color(0xFF282A2A)),
-              _tableCell(row[1], color: const Color(0xFF4B5150)),
-              _tableCell(row[2], color: col2Color ?? const Color(0xFF4B5150)),
+              _tableCell(row[0], color: kText),
+              _tableCell(row[1], color: kTextSub, tabular: true),
+              pillCol2
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF2F4F7),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            row[2],
+                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF344054)),
+                          ),
+                        ),
+                      ),
+                    )
+                  : _tableCell(row[2], color: kTextSub, tabular: true),
             ],
           ),
       ],
     );
   }
 
-  Widget _tableCell(String text, {required Color color, bool bold = false}) => Padding(
-        padding: EdgeInsets.symmetric(horizontal: 12, vertical: bold ? 12 : 16),
-        child: Text(text, style: TextStyle(fontSize: 15, color: color, fontWeight: bold ? FontWeight.w600 : FontWeight.w400)),
+  Widget _tableCell(String text, {required Color color, bool bold = false, double size = 13.5, bool tabular = false}) => Padding(
+        padding: EdgeInsets.symmetric(horizontal: 12, vertical: bold ? 10 : 12),
+        child: Text(
+          text,
+          style: TextStyle(
+            fontSize: size,
+            color: color,
+            fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
+            fontFeatures: tabular ? const [FontFeature.tabularFigures()] : null,
+          ),
+        ),
       );
 
   String _fmtTgl(String tgl) {
@@ -481,22 +576,31 @@ class _ResepPulangCard extends StatelessWidget {
                 Text('${data['no_permintaan'] ?? '-'}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Color(0xFF282A2A))),
                 Text('${_tgl('${data['tgl_permintaan'] ?? ''}')} ${'${data['jam'] ?? ''}'.padRight(5).substring(0, 5).trim()}',
                     style: const TextStyle(fontSize: 15, color: Color(0xFF4B5150))),
-                if ('${data['nm_dokter'] ?? ''}'.isNotEmpty) Text('${data['nm_dokter']}', style: const TextStyle(fontSize: 15, color: Color(0xFF7C3AED))),
+                if ('${data['nm_dokter'] ?? ''}'.isNotEmpty) Text('${data['nm_dokter']}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: kTextSub)),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  color: sudah ? const Color(0xFFD1FAE5) : const Color(0xFFFEF3C7),
-                  child: Text(sudah ? 'Sudah' : 'Belum', style: TextStyle(fontSize: 13, color: sudah ? const Color(0xFF065F46) : const Color(0xFF92400E))),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: sudah ? kPrimarySoft : const Color(0xFFFFFAEB),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: sudah ? kPrimary.withValues(alpha: 0.25) : const Color(0xFFFEDF89)),
+                  ),
+                  child: Text(sudah ? 'Sudah' : 'Belum', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: sudah ? kPrimary : const Color(0xFFB54708))),
                 ),
               ]),
             ),
             if (onHapus != null && !sudah)
-              InkWell(
-                onTap: onHapus,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  color: const Color(0xFFEF4444),
-                  child: const Text('Batalkan', style: TextStyle(fontSize: 14, color: Colors.white)),
+              OutlinedButton(
+                onPressed: onHapus,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFFB42318),
+                  backgroundColor: const Color(0xFFFEF3F2),
+                  side: const BorderSide(color: Color(0xFFFECDCA)),
+                  minimumSize: const Size(0, 36),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
                 ),
+                child: const Text('Batalkan'),
               ),
           ]),
         ),

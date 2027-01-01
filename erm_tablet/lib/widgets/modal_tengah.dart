@@ -67,7 +67,7 @@ class ModalTengahHeader extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: Center(
-                  child: Text(secondaryLabel!, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: kPrimary)),
+                  child: Text(secondaryLabel!, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: kPrimary)),
                 ),
               ),
             ),

@@ -34,7 +34,7 @@ class PengaturanScreen extends StatefulWidget {
   State<PengaturanScreen> createState() => _PengaturanScreenState();
 }
 
-enum _Menu { profil, kataSandi, server, lainnya }
+enum _Menu { profil, kataSandi, display, server, lainnya }
 
 class _MenuItem {
   final _Menu menu;
@@ -48,6 +48,7 @@ const _kAkun = [
   _MenuItem(_Menu.kataSandi, 'Kata Sandi', Icons.lock_outline),
 ];
 const _kAplikasi = [
+  _MenuItem(_Menu.display, 'Display', Icons.palette_outlined),
   _MenuItem(_Menu.server, 'Server & Koneksi', Icons.dns_outlined),
   _MenuItem(_Menu.lainnya, 'Lainnya', Icons.more_horiz),
 ];
@@ -69,25 +70,28 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: kPrimaryDark,
-      body: SafeArea(
-        bottom: false,
-        child: Container(
-          color: Colors.white,
-          // Layar sempit (portrait): daftar menu saja, ketuk menu = buka
-          // halaman detailnya. Layar lebar: menu kiri + isi kanan.
-          child: LayoutBuilder(
-            builder: (context, box) => box.maxWidth < 720
-                ? _buildSidebar(sempit: true)
-                : Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      SizedBox(width: 300, child: _buildSidebar()),
-                      const VerticalDivider(width: 1, color: kLine),
-                      Expanded(child: _buildContent()),
-                    ],
-                  ),
+    return ValueListenableBuilder<AppThemePreset>(
+      valueListenable: AppThemeController.instance,
+      builder: (_, __, ___) => Scaffold(
+        backgroundColor: kPrimaryDark,
+        body: SafeArea(
+          bottom: false,
+          child: Container(
+            color: Colors.white,
+            // Layar sempit (portrait): daftar menu saja, ketuk menu = buka
+            // halaman detailnya. Layar lebar: menu kiri + isi kanan.
+            child: LayoutBuilder(
+              builder: (context, box) => box.maxWidth < 720
+                  ? _buildSidebar(sempit: true)
+                  : Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SizedBox(width: 300, child: _buildSidebar()),
+                        const VerticalDivider(width: 1, color: kLine),
+                        Expanded(child: _buildContent()),
+                      ],
+                    ),
+            ),
           ),
         ),
       ),
@@ -97,25 +101,28 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
   /// Mode sempit: halaman detail satu menu (header ← + judul + isi).
   void _bukaHalaman(_MenuItem m) {
     Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => Scaffold(
-        backgroundColor: kPrimaryDark,
-        body: SafeArea(
-          bottom: false,
-          child: Container(
-            color: Colors.white,
-            child: Column(children: [
-              Builder(
-                builder: (ctx) => _header(
-                  leading: IconButton(
-                    tooltip: 'Kembali',
-                    onPressed: () => Navigator.of(ctx).pop(),
-                    icon: const Icon(Icons.arrow_back, color: Colors.white),
+      builder: (_) => ValueListenableBuilder<AppThemePreset>(
+        valueListenable: AppThemeController.instance,
+        builder: (_, __, ___) => Scaffold(
+          backgroundColor: kPrimaryDark,
+          body: SafeArea(
+            bottom: false,
+            child: Container(
+              color: Colors.white,
+              child: Column(children: [
+                Builder(
+                  builder: (ctx) => _header(
+                    leading: IconButton(
+                      tooltip: 'Kembali',
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      icon: const Icon(Icons.arrow_back, color: Colors.white),
+                    ),
+                    title: m.label,
                   ),
-                  title: m.label,
                 ),
-              ),
-              Expanded(child: _pane(m.menu)),
-            ]),
+                Expanded(child: _pane(m.menu)),
+              ]),
+            ),
           ),
         ),
       ),
@@ -185,6 +192,8 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
         return _ProfilPane(user: widget.user);
       case _Menu.kataSandi:
         return _KataSandiPane(user: widget.user);
+      case _Menu.display:
+        return const _DisplayPane();
       case _Menu.server:
         return const _ServerPane();
       case _Menu.lainnya:
@@ -300,27 +309,28 @@ class _Row extends StatelessWidget {
   }
 }
 
-/// Tombol outline gaya referensi (tosca; merah utk aksi berbahaya).
+/// Tombol outline gaya referensi (aksen tema aktif; merah utk aksi berbahaya).
 class _OutlineBtn extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
-  final Color color;
+  final Color? color;
   final bool loading;
-  const _OutlineBtn({required this.label, required this.onPressed, this.color = kPrimaryDark, this.loading = false});
+  const _OutlineBtn({required this.label, required this.onPressed, this.color, this.loading = false});
 
   @override
   Widget build(BuildContext context) {
+    final c = color ?? kPrimaryDark;
     return OutlinedButton(
       onPressed: loading ? null : onPressed,
       style: OutlinedButton.styleFrom(
-        foregroundColor: color,
-        side: BorderSide(color: color, width: 1.5),
+        foregroundColor: c,
+        side: BorderSide(color: c, width: 1.5),
         minimumSize: const Size(130, 46),
         padding: const EdgeInsets.symmetric(horizontal: 18),
         textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
       ),
       child: loading
-          ? SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: color))
+          ? SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: c))
           : Text(label),
     );
   }
@@ -627,5 +637,316 @@ class _LainnyaPaneState extends State<_LainnyaPane> {
         last: true,
       ),
     ]);
+  }
+}
+
+// ── Display (Tema Warna) ────────────────────────────────────────────────
+
+class _DisplayPane extends StatelessWidget {
+  const _DisplayPane();
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<AppThemePreset>(
+      valueListenable: AppThemeController.instance,
+      builder: (context, active, _) {
+        final isDefault = active.id == kThemePresets.first.id;
+        return _Pane(children: [
+          _Row(
+            title: 'Tema Warna Aplikasi',
+            subtitle: 'Pilih warna aksen untuk navbar, tab aktif, dan tombol di seluruh aplikasi ERM Tablet. Perubahan langsung diterapkan dan tersimpan di perangkat ini.',
+            trailing: isDefault
+                ? null
+                : OutlinedButton(
+                    onPressed: () => AppThemeController.instance.select(kThemePresets.first),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: kTextSub,
+                      side: const BorderSide(color: kInputBorder),
+                      minimumSize: const Size(0, 40),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                    ),
+                    child: const Text('Reset Default'),
+                  ),
+            last: true,
+          ),
+          const SizedBox(height: 8),
+          _ThemeLivePreview(preset: active),
+          const SizedBox(height: 24),
+          const Text(
+            'PILIHAN WARNA',
+            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, letterSpacing: 0.6, color: kTextMuted),
+          ),
+          const SizedBox(height: 12),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final cols = constraints.maxWidth >= 560 ? 2 : 1;
+              const gap = 12.0;
+              final itemWidth = (constraints.maxWidth - (cols - 1) * gap) / cols;
+              return Wrap(
+                spacing: gap,
+                runSpacing: gap,
+                children: [
+                  for (final preset in kThemePresets)
+                    SizedBox(
+                      width: itemWidth,
+                      child: _ThemePresetCard(
+                        preset: preset,
+                        selected: preset.id == active.id,
+                        onTap: () => AppThemeController.instance.select(preset),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ]);
+      },
+    );
+  }
+}
+
+class _ThemeLivePreview extends StatelessWidget {
+  final AppThemePreset preset;
+  const _ThemeLivePreview({required this.preset});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: kBg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: kLine),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Mini navbar
+          Container(
+            color: Colors.white,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Row(
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  width: 34,
+                  height: 34,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: preset.primarySoft,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: preset.primary.withValues(alpha: 0.25)),
+                  ),
+                  child: Text('RH', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: preset.primary)),
+                ),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Pratinjau Tampilan', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: kText)),
+                      Text('Poliklinik Penyakit Dalam  ·  No. RM 000047', style: TextStyle(fontSize: 11.5, color: kTextMuted)),
+                    ],
+                  ),
+                ),
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(color: preset.primarySoft, borderRadius: BorderRadius.circular(999)),
+                  child: Text(preset.name, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: preset.primaryDark)),
+                ),
+              ],
+            ),
+          ),
+          // Mini tab bar
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              border: Border(top: BorderSide(color: kLine), bottom: BorderSide(color: kLine)),
+            ),
+            child: Row(
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+                  decoration: BoxDecoration(
+                    border: Border(bottom: BorderSide(color: preset.primary, width: 2.5)),
+                  ),
+                  child: Text('SOAP / CPPT', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: preset.primary)),
+                ),
+                const SizedBox(width: 18),
+                const Text('Resep', style: TextStyle(fontSize: 12.5, color: kTextMuted)),
+                const SizedBox(width: 18),
+                const Text('Tindakan', style: TextStyle(fontSize: 12.5, color: kTextMuted)),
+                const SizedBox(width: 18),
+                const Text('Billing', style: TextStyle(fontSize: 12.5, color: kTextMuted)),
+              ],
+            ),
+          ),
+          // Mini action buttons
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+                  decoration: BoxDecoration(color: preset.primary, borderRadius: BorderRadius.circular(8)),
+                  child: const Text('Simpan SOAP', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Colors.white)),
+                ),
+                const SizedBox(width: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    border: Border.all(color: kInputBorder),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Text('Lihat SOAPIE', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: kText)),
+                ),
+                const SizedBox(width: 10),
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                  decoration: BoxDecoration(
+                    color: preset.primarySoft,
+                    border: Border.all(color: preset.primary.withValues(alpha: 0.28)),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text('Salin', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: preset.primary)),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ThemePresetCard extends StatelessWidget {
+  final AppThemePreset preset;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _ThemePresetCard({
+    required this.preset,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: selected ? preset.primarySoft : Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected ? preset.primary : kLine,
+              width: selected ? 1.5 : 1,
+            ),
+            boxShadow: const [
+              BoxShadow(color: Color(0x08101828), blurRadius: 4, offset: Offset(0, 1)),
+            ],
+          ),
+          child: Row(
+            children: [
+              // Swatch triad (primary + dark corner + soft border)
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: preset.primary,
+                  borderRadius: BorderRadius.circular(10),
+                  boxShadow: [
+                    BoxShadow(
+                      color: preset.primary.withValues(alpha: 0.28),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: Align(
+                  alignment: Alignment.bottomRight,
+                  child: Container(
+                    width: 16,
+                    height: 16,
+                    decoration: BoxDecoration(
+                      color: preset.primaryDark,
+                      borderRadius: const BorderRadius.only(
+                        topLeft: Radius.circular(6),
+                        bottomRight: Radius.circular(10),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            preset.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: kText),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                          decoration: BoxDecoration(
+                            color: selected ? Colors.white.withValues(alpha: 0.85) : kSurfaceSubtle,
+                            borderRadius: BorderRadius.circular(4),
+                            border: Border.all(color: kLine),
+                          ),
+                          child: Text(
+                            preset.hexLabel,
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w500,
+                              color: kTextSub,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      preset.description,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12, height: 1.35, color: kTextMuted),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Icon(
+                selected ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                size: 22,
+                color: selected ? preset.primary : kInputBorder,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

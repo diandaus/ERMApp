@@ -7,6 +7,8 @@ import '../services/rad_service.dart';
 import '../widgets/usg_input_panel.dart';
 import '../widgets/modal_input_kit.dart';
 import '../widgets/rad_input_panel.dart';
+import '../widgets/clinical_ui.dart';
+import '../theme/app_theme.dart';
 
 const kBorder = Color(0xFFE6E8E8);
 const kCardBorder = Color(0xFFCFD1D1); // border kartu/tabel tegas, sama dgn Jadwal Obat
@@ -223,35 +225,49 @@ class _RadTabState extends State<RadTab> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
             child: KitTabButton(label: 'Buat Permintaan Radiologi', onPressed: _buatPermintaanRad),
           ),
           Expanded(child: _buildContent()),
         ],
       );
     }
-    const green = Color(0xFF04C99E);
-    final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(2));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
           child: Wrap(
-            spacing: 8,
+            spacing: 10,
             runSpacing: 8,
             children: [
-              ElevatedButton.icon(
+              FilledButton.icon(
                 onPressed: _preparingHasil ? null : _inputHasilUsg,
-                icon: const Icon(Icons.add, size: 16, color: Colors.white),
-                label: Text(_preparingHasil ? 'Menyiapkan...' : 'Input Hasil Pemeriksaan USG', style: const TextStyle(fontSize: 13)),
-                style: ElevatedButton.styleFrom(backgroundColor: green, foregroundColor: Colors.white, elevation: 0, padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12), shape: shape),
+                icon: const Icon(Icons.add_rounded, size: 18),
+                label: Text(_preparingHasil ? 'Menyiapkan...' : 'Input Hasil Pemeriksaan USG'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: kPrimary,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  minimumSize: const Size(0, 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                ),
               ),
               OutlinedButton.icon(
                 onPressed: _sendingMwl ? null : _kirimModalityWorklist,
-                icon: Icon(Icons.send_outlined, size: 16, color: _sendingMwl ? const Color(0xFF9CA3AF) : green),
-                label: Text(_sendingMwl ? 'Mengirim...' : 'Kirim Modality Worklist', style: TextStyle(fontSize: 13, color: _sendingMwl ? const Color(0xFF9CA3AF) : green)),
-                style: OutlinedButton.styleFrom(backgroundColor: Colors.white, side: const BorderSide(color: green), padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12), shape: shape),
+                icon: Icon(Icons.send_outlined, size: 16, color: _sendingMwl ? kTextMuted : kTextSub),
+                label: Text(_sendingMwl ? 'Mengirim...' : 'Kirim Modality Worklist'),
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: kText,
+                  side: const BorderSide(color: kInputBorder),
+                  minimumSize: const Size(0, 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
+                ),
               ),
             ],
           ),
@@ -266,23 +282,22 @@ class _RadTabState extends State<RadTab> {
     return RefreshIndicator(
       onRefresh: _load,
       child: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const ClinicalListSkeleton(cards: 2, rowsPerCard: 3)
           : _error != null
-              ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, style: const TextStyle(fontSize: 13, color: Color(0xFFDC2626)))))
+              ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, style: const TextStyle(fontSize: 13, color: Color(0xFFB42318)))))
               : kosong
                   ? ListView(
-                      padding: const EdgeInsets.all(24),
+                      padding: const EdgeInsets.all(20),
                       children: [
-                        const SizedBox(height: 60),
-                        const Icon(Icons.image_search_outlined, size: 40, color: Color(0xFF9CA3AF)),
-                        const SizedBox(height: 12),
-                        Center(child: Text(widget.kategoriUsg ? 'Belum Ada Data USG' : 'Belum Ada Data Radiologi', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF282A2A)))),
-                        const SizedBox(height: 4),
-                        Center(child: Text('Belum ada permintaan atau hasil ${widget.kategoriUsg ? 'USG' : 'radiologi'} untuk pasien ini.', style: const TextStyle(fontSize: 13, color: Color(0xFF9CA3AF)), textAlign: TextAlign.center)),
+                        ClinicalEmptyCard(
+                          icon: Icons.image_search_outlined,
+                          title: widget.kategoriUsg ? 'Belum Ada Data USG' : 'Belum Ada Data Radiologi',
+                          subtitle: 'Belum ada permintaan atau hasil ${widget.kategoriUsg ? 'USG' : 'radiologi'} untuk pasien ini.',
+                        ),
                       ],
                     )
                   : ListView(
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.all(20),
                       children: [
                         if (_pending.isNotEmpty) ...[
                           const Text('Riwayat Permintaan', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Color(0xFF282A2A))),

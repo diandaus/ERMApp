@@ -235,14 +235,14 @@ class _LabInputPanelState extends State<_LabInputPanel> {
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const KitLabel('Diagnosis Klinis', required: true),
-            TextField(controller: _diagnosa, decoration: kitDeco(hint: 'Diagnosis klinis...'), style: const TextStyle(fontSize: 15)),
+            TextField(controller: _diagnosa, decoration: kitDeco(hint: 'Diagnosis klinis...'), style: const TextStyle(fontSize: 14, color: kText)),
           ]),
         ),
         const SizedBox(width: 16),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const KitLabel('Informasi Tambahan'),
-            TextField(controller: _info, decoration: kitDeco(hint: 'Opsional...'), style: const TextStyle(fontSize: 15)),
+            TextField(controller: _info, decoration: kitDeco(hint: 'Opsional...'), style: const TextStyle(fontSize: 14, color: kText)),
           ]),
         ),
       ]),
@@ -251,8 +251,8 @@ class _LabInputPanelState extends State<_LabInputPanel> {
       TextField(
         controller: _search,
         onChanged: _onSearch,
-        decoration: kitDeco(hint: 'Cari nama/kode pemeriksaan...', prefixIcon: const Icon(Icons.search, size: 16, color: kKitGreen)),
-        style: const TextStyle(fontSize: 15),
+        decoration: kitDeco(hint: 'Cari nama/kode pemeriksaan...', prefixIcon: const Icon(Icons.search_rounded, size: 18, color: kTextMuted)),
+        style: const TextStyle(fontSize: 14, color: kText),
       ),
       KitResultBox(
         loading: _searching,
@@ -294,7 +294,7 @@ class _LabInputPanelState extends State<_LabInputPanel> {
   /// (centang header = centang/batal semua parameter di bawahnya).
   Widget _detailPK() {
     return Container(
-      decoration: BoxDecoration(border: Border.all(color: kKitField), borderRadius: BorderRadius.circular(6)),
+      decoration: BoxDecoration(color: Colors.white, border: Border.all(color: kLine), borderRadius: BorderRadius.circular(10)),
       clipBehavior: Clip.antiAlias,
       child: Column(children: [
         for (final p in _selPK) ...[
@@ -308,12 +308,12 @@ class _LabInputPanelState extends State<_LabInputPanel> {
                   ? null
                   : () => setState(() => semua ? _detailDipilih.removeAll(ids) : _detailDipilih.addAll(ids)),
               child: Container(
-                color: const Color(0xFFF4F5F5),
+                color: kSurfaceSubtle,
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 child: Row(children: [
-                  Icon(semua ? Icons.check_box : Icons.check_box_outline_blank, size: 22, color: semua ? kKitGreen : const Color(0xFF9CA3AF)),
+                  Icon(semua ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded, size: 22, color: semua ? kPrimary : kInputBorder),
                   const SizedBox(width: 12),
-                  Expanded(child: Text('${p['nm_perawatan'] ?? ''}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: kText))),
+                  Expanded(child: Text('${p['nm_perawatan'] ?? ''}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: kText))),
                   if (_detailMemuat.contains(kd)) const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
                 ]),
               ),
@@ -326,21 +326,21 @@ class _LabInputPanelState extends State<_LabInputPanel> {
               return InkWell(
                 onTap: () => setState(() => on ? _detailDipilih.remove(id) : _detailDipilih.add(id)),
                 child: Container(
-                  decoration: const BoxDecoration(border: Border(top: BorderSide(color: kKitBorder))),
-                  padding: const EdgeInsets.fromLTRB(48, 8, 14, 8),
+                  decoration: const BoxDecoration(border: Border(top: BorderSide(color: kLine))),
+                  padding: const EdgeInsets.fromLTRB(48, 9, 14, 9),
                   child: Row(children: [
-                    Icon(on ? Icons.check_box : Icons.check_box_outline_blank, size: 20, color: on ? kKitGreen : const Color(0xFF9CA3AF)),
+                    Icon(on ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded, size: 20, color: on ? kPrimary : kInputBorder),
                     const SizedBox(width: 12),
-                    Expanded(flex: 3, child: Text('${t['pemeriksaan'] ?? ''}'.trim(), style: const TextStyle(fontSize: 14, color: kText))),
-                    Expanded(flex: 2, child: Text('${t['satuan'] ?? ''}', style: const TextStyle(fontSize: 13, color: kTextMuted))),
-                    Expanded(flex: 3, child: Text(_rujukan(t), style: const TextStyle(fontSize: 13, color: kTextMuted))),
+                    Expanded(flex: 3, child: Text('${t['pemeriksaan'] ?? ''}'.trim(), style: const TextStyle(fontSize: 13.5, color: kText))),
+                    Expanded(flex: 2, child: Text('${t['satuan'] ?? ''}', style: const TextStyle(fontSize: 12.5, color: kTextMuted))),
+                    Expanded(flex: 3, child: Text(_rujukan(t), style: const TextStyle(fontSize: 12.5, color: kTextMuted, fontFeatures: [FontFeature.tabularFigures()]))),
                   ]),
                 ),
               );
             }),
           if (!_detailMemuat.contains(_kd(p)) && (_detail[_kd(p)] ?? const []).isEmpty)
             Container(
-              decoration: const BoxDecoration(border: Border(top: BorderSide(color: kKitBorder))),
+              decoration: const BoxDecoration(border: Border(top: BorderSide(color: kLine))),
               padding: const EdgeInsets.fromLTRB(48, 10, 14, 10),
               child: const Text('Tidak ada detail parameter', style: TextStyle(fontSize: 13, color: kTextMuted)),
             ),

@@ -3,12 +3,10 @@ import 'package:flutter/material.dart';
 import '../services/api_client.dart';
 import '../services/billing_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/clinical_ui.dart';
 import '../widgets/modal_input_kit.dart';
 
-const _kLine = Color(0xFFE6E8E8);
-const _kHead = Color(0xFF5F6665);
-const _kGreen = Color(0xFF04C99E);
-const _kRed = Color(0xFFDC2626);
+const _kRed = Color(0xFFB42318);
 
 /// BillingTab — rincian billing kunjungan, padanan PreviewBilling.tsx
 /// (web) / billing Khanza: GET /api/billing-preview. Baris 0-5 (identitas
@@ -87,30 +85,49 @@ class _BillingTabState extends State<BillingTab> {
 
   Widget _card(String title, Widget child, {Widget? action}) => Container(
         margin: const EdgeInsets.only(bottom: 16),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(6)),
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: kLine),
+          boxShadow: const [BoxShadow(color: Color(0x0A101828), blurRadius: 8, offset: Offset(0, 2))],
+        ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
-            Expanded(child: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Color(0xFF282A2A)))),
+            Expanded(child: Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, letterSpacing: -0.2, color: kText))),
             if (action != null) action,
           ]),
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
           child,
         ]),
       );
 
-  static const _w = [null, 120.0, 70.0, 110.0, 130.0]; // nama, biaya, jml, tambahan, total
+  static const _w = [null, 136.0, 64.0, 120.0, 148.0]; // nama, biaya, jml, tambahan, total
 
   Widget _row(List<Widget> cells, {Color? bg, bool topBorder = true}) => Container(
-        decoration: BoxDecoration(color: bg, border: Border(top: topBorder ? const BorderSide(color: _kLine) : BorderSide.none)),
+        decoration: BoxDecoration(color: bg, border: Border(top: topBorder ? const BorderSide(color: kLine) : BorderSide.none)),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
         child: Row(children: [
           for (var i = 0; i < cells.length; i++) _w[i] == null ? Expanded(child: cells[i]) : SizedBox(width: _w[i], child: cells[i]),
         ]),
       );
 
-  Text _t(String s, {bool bold = false, bool right = false, Color color = kText, double size = 15}) =>
-      Text(s, textAlign: right ? TextAlign.right : TextAlign.left, style: TextStyle(fontSize: size, fontWeight: bold ? FontWeight.w600 : FontWeight.w400, color: color));
+  Text _t(String s, {bool bold = false, bool right = false, Color color = kText, double size = 13.5, bool tabular = false}) => Text(
+        s,
+        textAlign: right ? TextAlign.right : TextAlign.left,
+        style: TextStyle(
+          fontSize: size,
+          fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
+          color: color,
+          fontFeatures: (tabular || right) ? const [FontFeature.tabularFigures()] : null,
+        ),
+      );
+
+  String _formatSubtotalStr(String raw) {
+    final cleaned = raw.replaceAll(',', '').trim();
+    final parsed = num.tryParse(cleaned);
+    return parsed == null ? raw : formatRupiah(parsed);
+  }
 
   Widget _rincianRow(Map<String, dynamic> r) {
     final no = '${r['no'] ?? ''}'.trim();
@@ -121,40 +138,38 @@ class _BillingTabState extends State<BillingTab> {
       // Kepala kelompok (Registrasi, Tindakan, Obat & BHP, Potongan Biaya, ...).
       final ket = nama.replaceFirst(RegExp(r'^:\s*'), '');
       return _row([
-        _t(ket.isEmpty ? no : '$no  $ket', bold: true),
+        _t(ket.isEmpty ? no : '$no  $ket', bold: true, size: 13),
         const SizedBox(),
         const SizedBox(),
         const SizedBox(),
-        _t(blankAngka(tot), bold: true, right: true),
-      ], bg: const Color(0xFFF4F5F5));
+        _t(blankRupiah(tot), bold: true, right: true, size: 13),
+      ], bg: kSurfaceSubtle);
     }
     if (biaya == 0 && tot == 0) {
-      // Subtotal: teks "Total X : 1,234" (hitung langsung) atau angka saja
-      // (nota tersimpan Khanza); selain itu teks bebas (mis. daftar dokter).
       final m = RegExp(r'^Total\s+(.*?)\s*:\s*(-?[\d.,]+)$').firstMatch(nama);
       if (m != null) {
-        return _row([_t('Subtotal ${m[1]}', color: kTextMuted), const SizedBox(), const SizedBox(), const SizedBox(), _t(m[2]!, bold: true, right: true)]);
+        return _row([_t('Subtotal ${m[1]}', color: kTextSub, bold: true, size: 13), const SizedBox(), const SizedBox(), const SizedBox(), _t(_formatSubtotalStr(m[2]!), bold: true, right: true, size: 13)]);
       }
       if (RegExp(r'^-?[\d.,]+$').hasMatch(nama)) {
-        return _row([_t('Subtotal', color: kTextMuted), const SizedBox(), const SizedBox(), const SizedBox(), _t(nama, bold: true, right: true)]);
+        return _row([_t('Subtotal', color: kTextSub, bold: true, size: 13), const SizedBox(), const SizedBox(), const SizedBox(), _t(_formatSubtotalStr(nama), bold: true, right: true, size: 13)]);
       }
-      return _row([_t(nama), const SizedBox(), const SizedBox(), const SizedBox(), const SizedBox()]);
+      return _row([_t(nama, color: kTextSub), const SizedBox(), const SizedBox(), const SizedBox(), const SizedBox()]);
     }
     final minus = tot < 0;
     return _row([
       _t(nama, color: minus ? _kRed : kText),
-      _t(blankAngka(biaya), right: true, color: minus ? _kRed : kText),
-      _t(blankAngka(_n(r, 'jumlah')), right: true),
-      _t(blankAngka(_n(r, 'tambahan')), right: true),
-      _t(blankAngka(tot), right: true, color: minus ? _kRed : kText),
+      _t(blankRupiah(biaya), right: true, color: minus ? _kRed : kTextSub),
+      _t(blankAngka(_n(r, 'jumlah')), right: true, color: kTextSub),
+      _t(blankRupiah(_n(r, 'tambahan')), right: true, color: kTextSub),
+      _t(blankRupiah(tot), right: true, bold: true, color: minus ? _kRed : kText),
     ]);
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_loading) return const ClinicalListSkeleton(cards: 1, rowsPerCard: 5);
     if (_error != null) {
-      return Center(child: Text(_error!, style: const TextStyle(fontSize: 14, color: _kRed)));
+      return Center(child: Text(_error!, style: const TextStyle(fontSize: 13.5, color: _kRed)));
     }
 
     final rincian = _rows.skip(6).toList();
@@ -162,50 +177,58 @@ class _BillingTabState extends State<BillingTab> {
 
     final tombol = OutlinedButton.icon(
       onPressed: _notaTersimpan ? null : _bukaPotongan,
-      icon: Icon(Icons.discount_outlined, size: 18, color: _notaTersimpan ? const Color(0xFFA3A8A8) : _kGreen),
+      icon: Icon(Icons.discount_outlined, size: 17, color: _notaTersimpan ? kTextMuted : kPrimary),
       label: Text('Potongan Biaya${_potongan.isEmpty ? '' : ' (${_potongan.length})'}',
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: _notaTersimpan ? const Color(0xFFA3A8A8) : _kGreen)),
+          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: _notaTersimpan ? kTextMuted : kPrimary)),
       style: OutlinedButton.styleFrom(
-        side: BorderSide(color: _notaTersimpan ? const Color(0xFFDADDDD) : _kGreen, width: 1.5),
-        minimumSize: const Size(0, 42),
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        backgroundColor: _notaTersimpan ? kSurfaceSubtle : kPrimarySoft,
+        side: BorderSide(color: _notaTersimpan ? kLine : kPrimary.withValues(alpha: 0.3)),
+        minimumSize: const Size(0, 40),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       ),
     );
 
     return RefreshIndicator(
       onRefresh: _load,
-      child: ListView(padding: const EdgeInsets.all(16), children: [
+      child: ListView(padding: const EdgeInsets.all(20), children: [
         _card(
           'Rincian Biaya',
           action: tombol,
           rincian.isEmpty
-              ? const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 24),
-                  child: Text('Belum ada data billing', textAlign: TextAlign.center, style: TextStyle(fontSize: 14, color: Color(0xFF9CA3AF))),
+              ? const ClinicalEmptyCard(
+                  icon: Icons.receipt_long_outlined,
+                  title: 'Belum Ada Data Billing',
+                  subtitle: 'Rincian biaya tindakan dan obat untuk kunjungan ini akan tampil otomatis.',
+                  compact: true,
                 )
               : Column(children: [
                   if (_notaTersimpan)
                     Container(
                       margin: const EdgeInsets.only(bottom: 12),
                       padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(color: const Color(0xFFFFF7E6), border: Border.all(color: const Color(0xFFFCD34D)), borderRadius: BorderRadius.circular(6)),
+                      decoration: BoxDecoration(color: const Color(0xFFFFFAEB), border: Border.all(color: const Color(0xFFFEDF89)), borderRadius: BorderRadius.circular(8)),
                       child: const Text('Nota billing sudah disimpan kasir — potongan biaya hanya bisa diubah lewat kasir.',
-                          style: TextStyle(fontSize: 14, color: Color(0xFF92400E))),
+                          style: TextStyle(fontSize: 12.5, color: Color(0xFFB54708))),
                     ),
                   _row([
-                    _t('Perawatan / Item', bold: true, color: _kHead),
-                    _t('Biaya', bold: true, right: true, color: _kHead),
-                    _t('Jml', bold: true, right: true, color: _kHead),
-                    _t('Tambahan', bold: true, right: true, color: _kHead),
-                    _t('Total', bold: true, right: true, color: _kHead),
-                  ], topBorder: false),
+                    _t('Perawatan / Item', bold: true, color: kTextMuted, size: 12),
+                    _t('Biaya', bold: true, right: true, color: kTextMuted, size: 12),
+                    _t('Jml', bold: true, right: true, color: kTextMuted, size: 12),
+                    _t('Tambahan', bold: true, right: true, color: kTextMuted, size: 12),
+                    _t('Total', bold: true, right: true, color: kTextMuted, size: 12),
+                  ], bg: kSurfaceSubtle, topBorder: false),
                   for (final r in rincian) _rincianRow(r),
                   Container(
-                    decoration: const BoxDecoration(color: Color(0xFFEBFAED), border: Border(top: BorderSide(color: Color(0xFF333333), width: 2))),
+                    decoration: BoxDecoration(
+                      color: kPrimarySoft,
+                      borderRadius: const BorderRadius.vertical(bottom: Radius.circular(8)),
+                      border: Border(top: BorderSide(color: kPrimary, width: 1.5)),
+                    ),
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
                     child: Row(children: [
-                      Expanded(child: _t('TOTAL BIAYA', bold: true, size: 16)),
-                      _t(formatAngka(total), bold: true, right: true, size: 16),
+                      Expanded(child: _t('TOTAL BIAYA', bold: true, size: 14, color: kPrimaryDark)),
+                      _t(formatRupiah(total), bold: true, right: true, size: 15.5, color: kPrimaryDark),
                     ]),
                   ),
                 ]),
@@ -215,19 +238,24 @@ class _BillingTabState extends State<BillingTab> {
   }
 }
 
-/// Format angka ala Khanza (Valid.SetAngka): pemisah ribuan koma, tanpa
-/// desimal — sama dgn web & subtotal yg dikirim backend.
+/// Format angka pemisah ribuan titik ala Indonesia (mis. 56.385).
 String formatAngka(num v) {
   final s = v.round().abs().toString();
   final b = StringBuffer(v < 0 ? '-' : '');
   for (var i = 0; i < s.length; i++) {
-    if (i > 0 && (s.length - i) % 3 == 0) b.write(',');
+    if (i > 0 && (s.length - i) % 3 == 0) b.write('.');
     b.write(s[i]);
   }
   return b.toString();
 }
 
+String formatRupiah(num v) {
+  final abs = formatAngka(v.abs());
+  return v < 0 ? '-Rp $abs' : 'Rp $abs';
+}
+
 String blankAngka(num v) => v == 0 ? '' : formatAngka(v);
+String blankRupiah(num v) => v == 0 ? '' : formatRupiah(v);
 
 /// Modal Potongan Biaya bergaya modal Input Tindakan (showModalInput:
 /// tengah horizontal lebar 64%, tinggi penuh di bawah status bar, siku
@@ -316,7 +344,7 @@ class _PotonganPanelState extends State<_PotonganPanel> {
       } else {
         _selectedItemIndex = index;
         _nama.text = ket.length > 60 ? ket.substring(0, 60) : ket;
-        _besar.text = ((it['totalbiaya'] as num?) ?? 0).round().toString();
+        _besar.text = formatAngka(((it['totalbiaya'] as num?) ?? 0).round());
       }
       _error = null;
     });
@@ -329,6 +357,7 @@ class _PotonganPanelState extends State<_PotonganPanel> {
       children: [
         ModalInputHeader(
           title: 'Potongan Biaya',
+          subtitle: widget.noRawat,
           canSave: _bisaSimpan,
           saving: _saving,
           onSave: _simpan,
@@ -343,15 +372,15 @@ class _PotonganPanelState extends State<_PotonganPanel> {
                   constraints: const BoxConstraints(maxHeight: 240),
                   decoration: BoxDecoration(
                     color: Colors.white,
-                    border: Border.all(color: kKitField),
-                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: kLine),
+                    borderRadius: BorderRadius.circular(10),
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: ListView.separated(
                     padding: EdgeInsets.zero,
                     shrinkWrap: true,
                     itemCount: widget.items.length,
-                    separatorBuilder: (_, __) => const Divider(height: 1, color: kKitBorder),
+                    separatorBuilder: (_, __) => const Divider(height: 1, color: kLine),
                     itemBuilder: (_, i) {
                       final it = widget.items[i];
                       final nama = '${it['nm_perawatan'] ?? ''}'.trim();
@@ -361,7 +390,15 @@ class _PotonganPanelState extends State<_PotonganPanel> {
                         code: '',
                         selected: _selectedItemIndex == i,
                         onTap: () => _gratiskan(i, it),
-                        trailing: Text('Rp ${formatAngka(total)}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: kText)),
+                        trailing: Text(
+                          formatRupiah(total),
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: kText,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
                       );
                     },
                   ),
@@ -377,7 +414,7 @@ class _PotonganPanelState extends State<_PotonganPanel> {
                   _error = null;
                 }),
                 decoration: kitDeco(hint: 'Keterangan, mis. Diskon konsultasi').copyWith(counterText: ''),
-                style: const TextStyle(fontSize: 15, color: kText),
+                style: const TextStyle(fontSize: 14, color: kText),
               ),
               const SizedBox(height: 14),
               const KitLabel('Besar Potongan', required: true),
@@ -390,9 +427,14 @@ class _PotonganPanelState extends State<_PotonganPanel> {
                 }),
                 decoration: kitDeco(hint: '0').copyWith(
                   prefixText: 'Rp ',
-                  prefixStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: kText),
+                  prefixStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: kTextSub),
                 ),
-                style: const TextStyle(fontSize: 15, color: kText),
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: kText,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
               ),
               const SizedBox(height: 18),
               KitLabel('Potongan Saat Ini${_potongan.isEmpty ? '' : ' (${_potongan.length})'}'),
@@ -404,9 +446,14 @@ class _PotonganPanelState extends State<_PotonganPanel> {
                     [
                       Text('${p['nama'] ?? ''}', style: kitCellStyle, maxLines: 2, overflow: TextOverflow.ellipsis),
                       Text(
-                        '-Rp ${formatAngka((p['besar'] as num?) ?? 0)}',
+                        '-${formatRupiah((p['besar'] as num?) ?? 0)}',
                         textAlign: TextAlign.right,
-                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: kKitRed),
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: kKitRed,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
                       ),
                     ],
                 ],

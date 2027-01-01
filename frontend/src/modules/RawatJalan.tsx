@@ -52,6 +52,7 @@ export const RawatJalanView: React.FC<RawatJalanViewProps> = ({ onSelectPatient,
         searchText: typeof parsed.searchText === 'string' ? parsed.searchText : '',
         filterPoli: typeof parsed.filterPoli === 'string' ? parsed.filterPoli : '',
         filterDokter: typeof parsed.filterDokter === 'string' ? parsed.filterDokter : '',
+        filterStatus: typeof parsed.filterStatus === 'string' ? parsed.filterStatus : '',
       };
     } catch {
       return null;
@@ -77,6 +78,7 @@ export const RawatJalanView: React.FC<RawatJalanViewProps> = ({ onSelectPatient,
   // poli-today & rujukan-internal.
   const [filterPoli, setFilterPoli] = React.useState<string>(() => savedFilter?.filterPoli ?? '');
   const [filterDokter, setFilterDokter] = React.useState<string>(() => savedFilter?.filterDokter ?? '');
+  const [filterStatus, setFilterStatus] = React.useState<string>(() => savedFilter?.filterStatus ?? '');
 
   React.useEffect(() => {
     try {
@@ -89,13 +91,14 @@ export const RawatJalanView: React.FC<RawatJalanViewProps> = ({ onSelectPatient,
           searchText,
           filterPoli,
           filterDokter,
+          filterStatus,
           savedOnDate: getLocalDateString(),
         })
       );
     } catch {
       // Abaikan jika storage penuh / mode private
     }
-  }, [filterStorageKey, activeTab, tglDari, tglSampai, searchText, filterPoli, filterDokter]);
+  }, [filterStorageKey, activeTab, tglDari, tglSampai, searchText, filterPoli, filterDokter, filterStatus]);
   const [poliOptions, setPoliOptions] = React.useState<{ kd_poli: string; nm_poli: string }[]>([]);
   const [dokterOptions, setDokterOptions] = React.useState<{ kd_dokter: string; nm_dokter: string }[]>([]);
 
@@ -110,6 +113,11 @@ export const RawatJalanView: React.FC<RawatJalanViewProps> = ({ onSelectPatient,
   const [showDokterCard, setShowDokterCard] = React.useState<boolean>(false);
   const [dokterCardPos, setDokterCardPos] = React.useState<{ top: number; left: number } | null>(null);
   const dokterCardRef = React.useRef<HTMLDivElement>(null);
+
+  // Card Filter Status — pola identik dgn card Poliklinik & Dokter.
+  const [showStatusFilterCard, setShowStatusFilterCard] = React.useState<boolean>(false);
+  const [statusFilterCardPos, setStatusFilterCardPos] = React.useState<{ top: number; left: number } | null>(null);
+  const statusFilterCardRef = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
     fetch('/api/pendaftaran/poli')
@@ -446,7 +454,8 @@ export const RawatJalanView: React.FC<RawatJalanViewProps> = ({ onSelectPatient,
       const insideFilter = filterDropdownRef.current && filterDropdownRef.current.contains(target);
       const insidePoliCard = poliCardRef.current && poliCardRef.current.contains(target);
       const insideDokterCard = dokterCardRef.current && dokterCardRef.current.contains(target);
-      if (!insideFilter && !insidePoliCard && !insideDokterCard) {
+      const insideStatusFilterCard = statusFilterCardRef.current && statusFilterCardRef.current.contains(target);
+      if (!insideFilter && !insidePoliCard && !insideDokterCard && !insideStatusFilterCard) {
         setShowFilterDropdown(false);
       }
     };
@@ -493,6 +502,23 @@ export const RawatJalanView: React.FC<RawatJalanViewProps> = ({ onSelectPatient,
       document.removeEventListener('mousedown', handleClickOutside);
     };
   }, [showDokterCard]);
+
+  // Close status filter card when clicking outside
+  React.useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (statusFilterCardRef.current && !statusFilterCardRef.current.contains(event.target as Node)) {
+        setShowStatusFilterCard(false);
+      }
+    };
+
+    if (showStatusFilterCard) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [showStatusFilterCard]);
 
   // Close status dropdown when clicking outside
   React.useEffect(() => {
@@ -543,6 +569,7 @@ export const RawatJalanView: React.FC<RawatJalanViewProps> = ({ onSelectPatient,
     } else if (filterDokter) {
       filtered = filtered.filter((p) => p.kd_dokter === filterDokter);
     }
+    if (filterStatus) filtered = filtered.filter((p) => p.stts === filterStatus);
 
     // Sort: status "Belum" di atas, "Sudah" di bawah — DALAM tiap kelompok
     // tetap urut no antrian naik (no_rawat "YYYY/MM/DD/NNNNNN" bisa
@@ -555,7 +582,7 @@ export const RawatJalanView: React.FC<RawatJalanViewProps> = ({ onSelectPatient,
       if (a.stts !== 'Sudah' && b.stts === 'Sudah') return -1;
       return (a.no_rawat || '').localeCompare(b.no_rawat || '');
     });
-  }, [poliToday, searchText, filterPoli, filterDokter, isDokterLocked, lockedKdDokter]);
+  }, [poliToday, searchText, filterPoli, filterDokter, filterStatus, isDokterLocked, lockedKdDokter]);
 
   const filteredRujukanInternal = React.useMemo(() => {
     const search = searchText.trim().toLowerCase();
@@ -572,6 +599,7 @@ export const RawatJalanView: React.FC<RawatJalanViewProps> = ({ onSelectPatient,
     } else if (filterDokter) {
       filtered = filtered.filter((r) => r.kd_dokter === filterDokter);
     }
+    if (filterStatus) filtered = filtered.filter((r) => r.stts === filterStatus);
 
     // Sort: sama persis pola filteredPoliToday di atas (Belum di atas,
     // Sudah di bawah, tiap kelompok tetap urut no antrian/no_rawat naik).
@@ -580,7 +608,7 @@ export const RawatJalanView: React.FC<RawatJalanViewProps> = ({ onSelectPatient,
       if (a.stts !== 'Sudah' && b.stts === 'Sudah') return -1;
       return (a.no_rawat || '').localeCompare(b.no_rawat || '');
     });
-  }, [rujukanInternal, searchText, filterPoli, filterDokter, isDokterLocked, lockedKdDokter]);
+  }, [rujukanInternal, searchText, filterPoli, filterDokter, filterStatus, isDokterLocked, lockedKdDokter]);
 
   return (
     <>
@@ -785,6 +813,8 @@ export const RawatJalanView: React.FC<RawatJalanViewProps> = ({ onSelectPatient,
                       setShowPoliCard(false);
                       setPoliCardPos(null);
                     } else {
+                      setShowDokterCard(false);
+                      setShowStatusFilterCard(false);
                       const rect = e.currentTarget.getBoundingClientRect();
                       setPoliCardPos({ top: rect.top, left: rect.left - 8 });
                       setShowPoliCard(true);
@@ -942,6 +972,8 @@ export const RawatJalanView: React.FC<RawatJalanViewProps> = ({ onSelectPatient,
                           setShowDokterCard(false);
                           setDokterCardPos(null);
                         } else {
+                          setShowPoliCard(false);
+                          setShowStatusFilterCard(false);
                           const rect = e.currentTarget.getBoundingClientRect();
                           setDokterCardPos({ top: rect.top, left: rect.left - 8 });
                           setShowDokterCard(true);
@@ -1055,6 +1087,145 @@ export const RawatJalanView: React.FC<RawatJalanViewProps> = ({ onSelectPatient,
                       document.body
                     )}
                   </>
+                )}
+
+                {/* Status Periksa — pola identik dgn tombol+card Poliklinik & Dokter */}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    if (showStatusFilterCard) {
+                      setShowStatusFilterCard(false);
+                      setStatusFilterCardPos(null);
+                    } else {
+                      setShowPoliCard(false);
+                      setShowDokterCard(false);
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      setStatusFilterCardPos({ top: rect.top, left: rect.left - 8 });
+                      setShowStatusFilterCard(true);
+                    }
+                  }}
+                  style={{
+                    width: '100%',
+                    padding: '6px 8px 6px 22px',
+                    borderRadius: 8,
+                    border: '1px solid #d1d5db',
+                    background: '#ffffff',
+                    fontSize: 12,
+                    boxSizing: 'border-box',
+                    color: filterStatus ? '#111827' : '#6b7280',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    textAlign: 'left',
+                    position: 'relative'
+                  }}
+                >
+                  <svg
+                    width="10" height="6" viewBox="0 0 10 6" fill="none"
+                    stroke="#6b7280" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"
+                    style={{
+                      position: 'absolute', left: 8, top: '50%',
+                      transform: showStatusFilterCard ? 'translateY(-50%) rotate(90deg)' : 'translateY(-50%) rotate(0deg)',
+                      transition: 'transform 0.2s ease'
+                    }}
+                  >
+                    <path d="M1 1L5 5L9 1"></path>
+                  </svg>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {filterStatus ? getStatusStyle(filterStatus).dropdownLabel : 'Semua Status'}
+                  </span>
+                </button>
+
+                {showStatusFilterCard && statusFilterCardPos && createPortal(
+                  <div
+                    ref={statusFilterCardRef}
+                    style={{
+                      position: 'fixed',
+                      top: statusFilterCardPos.top,
+                      left: statusFilterCardPos.left,
+                      transform: 'translateX(-100%)',
+                      background: '#ffffff',
+                      border: '1px solid #e5e7eb',
+                      borderRadius: 8,
+                      boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
+                      zIndex: 9999,
+                      width: 170,
+                      overflowY: 'auto',
+                      colorScheme: 'light'
+                    }}
+                  >
+                    <button
+                      onClick={() => { setFilterStatus(''); setShowStatusFilterCard(false); }}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        width: '100%',
+                        padding: '8px 12px',
+                        border: 'none',
+                        background: filterStatus === '' ? '#dbeafe' : 'transparent',
+                        color: filterStatus === '' ? '#2563eb' : '#374151',
+                        fontSize: 11,
+                        textAlign: 'left',
+                        cursor: 'pointer',
+                        fontWeight: filterStatus === '' ? 600 : 400
+                      }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.background = '#dbeafe';
+                        e.currentTarget.style.color = '#2563eb';
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.background = filterStatus === '' ? '#dbeafe' : 'transparent';
+                        e.currentTarget.style.color = filterStatus === '' ? '#2563eb' : '#374151';
+                      }}
+                    >
+                      Semua Status
+                    </button>
+                    {['Belum', 'Sudah', 'Batal', 'Dirujuk', 'Dirawat'].map((st) => {
+                      const stStyle = getStatusStyle(st);
+                      const isActive = filterStatus === st;
+                      return (
+                        <button
+                          key={st}
+                          onClick={() => { setFilterStatus(st); setShowStatusFilterCard(false); }}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 8,
+                            width: '100%',
+                            padding: '6px 12px',
+                            border: 'none',
+                            background: isActive ? '#dbeafe' : 'transparent',
+                            color: isActive ? '#2563eb' : '#374151',
+                            fontSize: 11,
+                            textAlign: 'left',
+                            cursor: 'pointer',
+                            fontWeight: isActive ? 600 : 400
+                          }}
+                          onMouseEnter={(e) => {
+                            e.currentTarget.style.background = '#dbeafe';
+                            e.currentTarget.style.color = '#2563eb';
+                          }}
+                          onMouseLeave={(e) => {
+                            e.currentTarget.style.background = isActive ? '#dbeafe' : 'transparent';
+                            e.currentTarget.style.color = isActive ? '#2563eb' : '#374151';
+                          }}
+                        >
+                          <span
+                            style={{
+                              width: 7,
+                              height: 7,
+                              borderRadius: '50%',
+                              background: stStyle.color,
+                              flexShrink: 0
+                            }}
+                          />
+                          <span>{stStyle.dropdownLabel}</span>
+                        </button>
+                      );
+                    })}
+                  </div>,
+                  document.body
                 )}
               </div>
             )}

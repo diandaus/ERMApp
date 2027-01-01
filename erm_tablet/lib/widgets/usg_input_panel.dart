@@ -4,11 +4,9 @@ import 'package:intl/intl.dart';
 import '../services/api_client.dart';
 import '../services/api_config.dart';
 import '../services/rad_service.dart';
-import '../theme/app_theme.dart' show kPrimary, kText, kTextMuted;
-
-const _kBorder = Color(0xFFE6E8E8);
-const _kInputBorder = Color(0xFFD1D5DB);
-const _kGreen = Color(0xFF04C99E);
+import '../theme/app_theme.dart';
+import 'clinical_ui.dart';
+import 'modal_input_kit.dart';
 
 /// showUsgInputPanel — modal "Input Hasil Pemeriksaan USG", gaya SAMA dgn
 /// modal Input Tindakan: di tengah horizontal, menempel di bawah status bar
@@ -25,27 +23,10 @@ Future<bool> showUsgInputPanel(
   required String nmDokter,
   required String userNip,
 }) async {
-  final saved = await showGeneralDialog<bool>(
-    context: context,
-    barrierDismissible: true,
-    barrierLabel: 'Input Hasil Pemeriksaan USG',
-    barrierColor: Colors.black54,
-    transitionDuration: const Duration(milliseconds: 300),
-    pageBuilder: (context, _, __) => Padding(
-      padding: EdgeInsets.only(top: MediaQuery.of(context).padding.top),
-      child: Align(
-        alignment: Alignment.topCenter,
-        child: FractionallySizedBox(
-          widthFactor: 0.64,
-          heightFactor: 1,
-          child: _UsgInputPanel(noorder: noorder, noRawat: noRawat, noRkmMedis: noRkmMedis, nmPasien: nmPasien, umur: umur, kdDokter: kdDokter, nmDokter: nmDokter, userNip: userNip),
-        ),
-      ),
-    ),
-    transitionBuilder: (context, anim, __, child) => FadeTransition(
-      opacity: anim,
-      child: ScaleTransition(scale: Tween<double>(begin: 0.96, end: 1).animate(CurvedAnimation(parent: anim, curve: Curves.easeOut)), child: child),
-    ),
+  final saved = await showModalInput<bool>(
+    context,
+    label: 'Input Hasil Pemeriksaan USG',
+    builder: (_) => _UsgInputPanel(noorder: noorder, noRawat: noRawat, noRkmMedis: noRkmMedis, nmPasien: nmPasien, umur: umur, kdDokter: kdDokter, nmDokter: nmDokter, userNip: userNip),
   );
   return saved == true;
 }
@@ -252,94 +233,31 @@ class _UsgInputPanelState extends State<_UsgInputPanel> {
     );
   }
 
-  InputDecoration _deco({String? hint, bool readOnly = false}) => InputDecoration(
-        hintText: hint,
-        hintStyle: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF)),
-        isDense: true,
-        filled: true,
-        fillColor: readOnly ? const Color(0xFFF3F4F6) : Colors.white,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(4), borderSide: const BorderSide(color: _kInputBorder)),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(4), borderSide: const BorderSide(color: _kInputBorder)),
-      );
-
-  Widget _label(String text, {bool required = false}) => Padding(
-        padding: const EdgeInsets.only(bottom: 6),
-        child: Text.rich(
-          TextSpan(text: text, children: [if (required) const TextSpan(text: ' *', style: TextStyle(color: Color(0xFFEF4444)))]),
-          style: const TextStyle(fontSize: 12, color: Color(0xFF374151)),
-        ),
-      );
+  Widget _label(String text, {bool required = false}) => KitLabel(text, required: required);
 
   @override
   Widget build(BuildContext context) {
-    final info = [widget.noRawat, widget.noRkmMedis, widget.nmPasien, widget.umur].where((v) => v.isNotEmpty).join('  |  ');
+    final info = infoPasien([widget.noRawat, widget.noRkmMedis, widget.nmPasien, widget.umur]);
     final bisaSimpan = !_saving && !_loading && _loadError == null;
-    return Material(
-      color: Colors.white,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Header setinggi navbar (60), sama dgn modal Input Tindakan: X +
-          // judul (+ info pasien) kiri, blok "Simpan" tosca pojok kanan atas.
-          Container(
-            height: 60,
-            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: _kBorder))),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const SizedBox(width: 8),
-                IconButton(
-                  tooltip: 'Tutup',
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.close, size: 26, color: kText),
-                ),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('Input Hasil USG', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: kText)),
-                      if (info.isNotEmpty)
-                        Text(info, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: kTextMuted)),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Material(
-                  color: bisaSimpan ? kPrimary : const Color(0xFFDADDDD),
-                  child: InkWell(
-                    onTap: bisaSimpan ? _submit : null,
-                    child: Container(
-                      width: 170,
-                      alignment: Alignment.center,
-                      child: Text(
-                        _saving ? 'Menyimpan...' : 'Simpan',
-                        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: bisaSimpan ? Colors.white : const Color(0xFFA3A8A8)),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: _loading
-                ? const Center(child: CircularProgressIndicator())
-                : _loadError != null
-                    ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_loadError!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: Color(0xFFDC2626)))))
-                    : ListView(padding: const EdgeInsets.all(20), children: _buildBody()),
-          ),
-          if (_error != null)
-            Container(
-              margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(color: const Color(0xFFFEE2E2), border: Border.all(color: const Color(0xFFFCA5A5)), borderRadius: BorderRadius.circular(6)),
-              child: Text(_error!, style: const TextStyle(fontSize: 12, color: Color(0xFF991B1B))),
-            ),
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ModalInputHeader(
+          title: 'Input Hasil USG',
+          subtitle: info,
+          canSave: bisaSimpan,
+          saving: _saving,
+          onSave: _submit,
+        ),
+        Expanded(
+          child: _loading
+              ? const ClinicalListSkeleton(cards: 2, rowsPerCard: 3)
+              : _loadError != null
+                  ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_loadError!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13.5, color: kKitRed))))
+                  : ListView(padding: const EdgeInsets.all(20), children: _buildBody()),
+        ),
+        if (_error != null) KitErrorBox(_error!),
+      ],
     );
   }
 
@@ -354,7 +272,13 @@ class _UsgInputPanelState extends State<_UsgInputPanel> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _label('Dokter Penanggung Jawab'),
-                TextField(controller: TextEditingController(text: widget.nmDokter.isEmpty ? '-' : widget.nmDokter), readOnly: true, enableInteractiveSelection: false, decoration: _deco(readOnly: true), style: const TextStyle(fontSize: 12, color: Color(0xFF374151))),
+                TextField(
+                  controller: TextEditingController(text: widget.nmDokter.isEmpty ? '-' : widget.nmDokter),
+                  readOnly: true,
+                  enableInteractiveSelection: false,
+                  decoration: kitDeco(readOnly: true),
+                  style: const TextStyle(fontSize: 14, color: kTextSub),
+                ),
               ],
             ),
           ),
@@ -371,19 +295,23 @@ class _UsgInputPanelState extends State<_UsgInputPanel> {
                   onTap: () {
                     if (_petugasList.isEmpty) _onPetugasChanged(_petugasCtrl.text);
                   },
-                  decoration: _deco(hint: 'Cari nama petugas...').copyWith(suffixIcon: _petugasNip.isNotEmpty ? const Icon(Icons.check_circle, size: 16, color: _kGreen) : null, suffixIconConstraints: const BoxConstraints(minWidth: 30, minHeight: 30)),
-                  style: const TextStyle(fontSize: 12),
+                  decoration: kitDeco(hint: 'Cari nama petugas...').copyWith(
+                    suffixIcon: _petugasNip.isNotEmpty ? Icon(Icons.check_circle_rounded, size: 18, color: kPrimary) : null,
+                    suffixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                  ),
+                  style: const TextStyle(fontSize: 14, color: kText),
                 ),
                 if (showPetugasList)
                   Container(
-                    margin: const EdgeInsets.only(top: 4),
+                    margin: const EdgeInsets.only(top: 6),
                     constraints: const BoxConstraints(maxHeight: 200),
-                    decoration: BoxDecoration(color: Colors.white, border: Border.all(color: _kInputBorder), borderRadius: BorderRadius.circular(4)),
+                    decoration: BoxDecoration(color: Colors.white, border: Border.all(color: kLine), borderRadius: BorderRadius.circular(10)),
+                    clipBehavior: Clip.antiAlias,
                     child: ListView.separated(
                       padding: EdgeInsets.zero,
                       shrinkWrap: true,
                       itemCount: _petugasList.length,
-                      separatorBuilder: (_, __) => const Divider(height: 1, color: _kBorder),
+                      separatorBuilder: (_, __) => const Divider(height: 1, color: kLine),
                       itemBuilder: (context, i) {
                         final p = _petugasList[i];
                         final nip = p['nip'] as String? ?? '';
@@ -397,7 +325,7 @@ class _UsgInputPanelState extends State<_UsgInputPanel> {
                             });
                             _petugasFocus.unfocus();
                           },
-                          child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9), child: Text('$nama ($nip)', style: const TextStyle(fontSize: 12))),
+                          child: Padding(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10), child: Text('$nama ($nip)', style: const TextStyle(fontSize: 13.5, color: kText))),
                         );
                       },
                     ),
@@ -411,34 +339,46 @@ class _UsgInputPanelState extends State<_UsgInputPanel> {
       _label('Tanggal / Jam'),
       Row(
         children: [
-          _pickerBox(DateFormat('dd/MM/yyyy').format(_tgl), Icons.calendar_today_outlined, 150, _pickTgl),
+          _pickerBox(DateFormat('dd/MM/yyyy').format(_tgl), Icons.calendar_today_outlined, 152, _pickTgl),
           const SizedBox(width: 8),
-          _pickerBox(_jamText, Icons.schedule, 100, _pickJam),
-          const SizedBox(width: 4),
-          Checkbox(value: _otomatisJam, activeColor: _kGreen, visualDensity: VisualDensity.compact, onChanged: (v) => setState(() => _otomatisJam = v ?? true)),
-          const Text('Otomatis', style: TextStyle(fontSize: 12, color: Color(0xFF374151))),
+          _pickerBox(_jamText, Icons.schedule_rounded, 108, _pickJam),
+          const SizedBox(width: 8),
+          Checkbox(
+            value: _otomatisJam,
+            activeColor: kPrimary,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+            visualDensity: VisualDensity.compact,
+            onChanged: (v) => setState(() => _otomatisJam = v ?? true),
+          ),
+          const Text('Otomatis', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: kTextSub)),
         ],
       ),
       const SizedBox(height: 16),
       _label('Pemeriksaan'),
       Container(
-        decoration: BoxDecoration(border: Border.all(color: _kInputBorder), borderRadius: BorderRadius.circular(4)),
+        decoration: BoxDecoration(color: Colors.white, border: Border.all(color: kLine), borderRadius: BorderRadius.circular(10)),
         clipBehavior: Clip.antiAlias,
         child: Column(
           children: [
             Container(
-              color: const Color(0xFFF3F4F6),
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-              child: const Row(children: [SizedBox(width: 90, child: Text('Kode', style: TextStyle(fontSize: 12, color: Color(0xFF374151)))), Expanded(child: Text('Nama Pemeriksaan', style: TextStyle(fontSize: 12, color: Color(0xFF374151))))]),
+              color: kSurfaceSubtle,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: const Row(children: [
+                SizedBox(width: 112, child: Text('Kode', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: kTextSub))),
+                Expanded(child: Text('Nama Pemeriksaan', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: kTextSub))),
+              ]),
             ),
             if (_exams.isEmpty)
-              const Padding(padding: EdgeInsets.all(16), child: Text('Tidak ada pemeriksaan pada permintaan ini', style: TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))))
+              const Padding(padding: EdgeInsets.all(16), child: Text('Tidak ada pemeriksaan pada permintaan ini', style: TextStyle(fontSize: 13, color: kTextMuted)))
             else
               for (final e in _exams)
                 Container(
-                  decoration: const BoxDecoration(border: Border(top: BorderSide(color: Color(0xFFF3F4F6)))),
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-                  child: Row(children: [SizedBox(width: 90, child: Text('${e['kd_jenis_prw'] ?? ''}', style: const TextStyle(fontSize: 12))), Expanded(child: Text('${e['nm_perawatan'] ?? ''}', style: const TextStyle(fontSize: 12)))]),
+                  decoration: const BoxDecoration(border: Border(top: BorderSide(color: kLine))),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  child: Row(children: [
+                    SizedBox(width: 112, child: Text('${e['kd_jenis_prw'] ?? ''}', style: kitCodeStyle)),
+                    Expanded(child: Text('${e['nm_perawatan'] ?? ''}', style: kitCellStyle)),
+                  ]),
                 ),
           ],
         ),
@@ -446,7 +386,7 @@ class _UsgInputPanelState extends State<_UsgInputPanel> {
       const SizedBox(height: 16),
       // Foto USG (kiri) + Hasil Pemeriksaan (kanan).
       SizedBox(
-        height: 300,
+        height: 310,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -454,19 +394,23 @@ class _UsgInputPanelState extends State<_UsgInputPanel> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _label('Foto USG (dari Orthanc)'),
+                  _label('Foto USG (Orthanc)'),
                   Expanded(
                     child: Container(
                       width: double.infinity,
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(color: Colors.black, border: Border.all(color: _kBorder), borderRadius: BorderRadius.circular(4)),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF101828),
+                        border: Border.all(color: const Color(0xFF1D2939)),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                       child: _buildFoto(),
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: 16),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -478,8 +422,8 @@ class _UsgInputPanelState extends State<_UsgInputPanel> {
                       maxLines: null,
                       expands: true,
                       textAlignVertical: TextAlignVertical.top,
-                      decoration: _deco(hint: 'Tulis hasil bacaan/expertise USG...'),
-                      style: const TextStyle(fontSize: 13),
+                      decoration: kitDeco(hint: 'Tulis hasil bacaan / expertise USG...'),
+                      style: const TextStyle(fontSize: 14, color: kText, height: 1.45),
                     ),
                   ),
                 ],
@@ -495,15 +439,28 @@ class _UsgInputPanelState extends State<_UsgInputPanel> {
   Widget _pickerBox(String text, IconData icon, double width, VoidCallback onTap) {
     return InkWell(
       onTap: _otomatisJam ? null : onTap,
+      borderRadius: BorderRadius.circular(8),
       child: Container(
         width: width,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-        decoration: BoxDecoration(color: _otomatisJam ? const Color(0xFFF3F4F6) : Colors.white, border: Border.all(color: _kInputBorder), borderRadius: BorderRadius.circular(4)),
+        height: 42,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          color: _otomatisJam ? const Color(0xFFF2F4F7) : kSurfaceSubtle,
+          border: Border.all(color: _otomatisJam ? kLine : kInputBorder),
+          borderRadius: BorderRadius.circular(8),
+        ),
         child: Row(
           children: [
-            Icon(icon, size: 14, color: const Color(0xFF6B7280)),
+            Icon(icon, size: 15, color: kTextMuted),
             const SizedBox(width: 8),
-            Text(text, style: TextStyle(fontSize: 12, color: _otomatisJam ? const Color(0xFF9CA3AF) : const Color(0xFF111827))),
+            Text(
+              text,
+              style: TextStyle(
+                fontSize: 13.5,
+                color: _otomatisJam ? kTextMuted : kText,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
           ],
         ),
       ),
@@ -511,8 +468,34 @@ class _UsgInputPanelState extends State<_UsgInputPanel> {
   }
 
   Widget _buildFoto() {
-    if (_loadingFoto) return const Center(child: Text('Memuat dari Orthanc...', style: TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))));
-    if (_fotoIds.isEmpty) return const Center(child: Text('Belum ada foto USG untuk pemeriksaan ini', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Color(0xFF6B7280))));
+    if (_loadingFoto) {
+      return const Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF98A2B3))),
+            SizedBox(height: 10),
+            Text('Memuat foto dari Orthanc...', style: TextStyle(fontSize: 12.5, color: Color(0xFF98A2B3))),
+          ],
+        ),
+      );
+    }
+    if (_fotoIds.isEmpty) {
+      return const Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.image_not_supported_outlined, size: 30, color: Color(0xFF667085)),
+            SizedBox(height: 10),
+            Text(
+              'Belum ada foto USG untuk pemeriksaan ini',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12.5, color: Color(0xFF98A2B3)),
+            ),
+          ],
+        ),
+      );
+    }
     return GridView.count(
       crossAxisCount: 2,
       crossAxisSpacing: 8,

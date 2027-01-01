@@ -191,7 +191,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLogin, onShowRegister })
         justifyContent: 'center',
         background: wallpaper?.login_wallpaper_url
           ? `linear-gradient(rgba(15,23,42,0.35), rgba(15,23,42,0.45)), center/cover no-repeat url(${wallpaper.login_wallpaper_url})`
-          : 'radial-gradient(circle at top left, #eff6ff 0, #e0f2fe 40%, #eef2ff 100%)',
+          : '#f3f4f6',
         fontFamily: 'Tahoma, Geneva, sans-serif',
         fontSize: 14,
         padding: isMobile ? 16 : 0,
@@ -200,31 +200,30 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLogin, onShowRegister })
     >
       <div
         style={{
-          width: isMobile ? '100%' : 350,
+          width: isMobile ? '100%' : 360,
           maxWidth: isMobile ? 380 : '90%',
-          background: 'rgba(255,255,255,0.98)',
-          backdropFilter: 'blur(10px)',
-          borderRadius: isMobile ? 16 : 8,
-          padding: isMobile ? '28px 22px 22px' : '36px 32px 28px',
-          boxShadow: '0 25px 60px rgba(15,23,42,0.3)',
-          border: '1px solid rgba(148,163,184,0.2)',
+          background: '#ffffff',
+          borderRadius: isMobile ? 8 : 4,
+          padding: isMobile ? '28px 22px 22px' : '32px 30px 26px',
+          boxShadow: '0 6px 24px rgba(15,23,42,0.1)',
+          border: '1px solid #e5e7eb',
           boxSizing: 'border-box',
         }}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: isMobile ? 22 : 28 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: isMobile ? 20 : 24 }}>
           {instansi?.logo_url ? (
             <img
               src={instansi.logo_url}
               alt="Logo"
-              style={{ height: isMobile ? 76 : 96, maxWidth: '100%', objectFit: 'contain', marginBottom: 14 }}
+              style={{ height: isMobile ? 76 : 92, maxWidth: '100%', objectFit: 'contain', marginBottom: 14 }}
             />
           ) : (
             <div
               style={{
-                width: isMobile ? 56 : 64, height: isMobile ? 56 : 64, borderRadius: '50%',
-                background: 'linear-gradient(135deg, #1AB1E5, #2563eb)',
+                width: isMobile ? 56 : 64, height: isMobile ? 56 : 64, borderRadius: 4,
+                background: '#04C99E',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
-                marginBottom: 14, boxShadow: '0 8px 20px rgba(37,99,235,0.3)'
+                marginBottom: 14
               }}
             >
               <svg width={isMobile ? 26 : 30} height={isMobile ? 26 : 30} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -274,7 +273,9 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLogin, onShowRegister })
 
         <form onSubmit={handleSubmit}>
           <div style={{ marginBottom: 14 }}>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 500, marginBottom: 6, color: '#374151' }}></label>
+            <label htmlFor="login-username" style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 5, color: '#374151' }}>
+              Nama Pengguna
+            </label>
             <div ref={usernameFieldRef} style={{ position: 'relative' }}>
               <div style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none', display: 'flex' }}>
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -283,13 +284,14 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLogin, onShowRegister })
                 </svg>
               </div>
               <input
+                id="login-username"
                 type="text"
                 autoFocus
                 autoComplete="username"
-                placeholder="Nama Pengguna"
+                placeholder="Masukkan nama pengguna"
                 value={username}
                 onChange={(e) => { setUsername(e.target.value); setShowSuggestions(true); }}
-                onFocus={(e) => { e.target.style.borderColor = '#1AB1E5'; setShowSuggestions(true); }}
+                onFocus={(e) => { e.target.style.borderColor = '#04C99E'; setShowSuggestions(true); }}
                 onBlur={(e) => e.target.style.borderColor = '#d1d5db'}
                 style={{
                   width: '100%',
@@ -338,8 +340,10 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLogin, onShowRegister })
               )}
             </div>
           </div>
-          <div style={{ marginBottom: 12 }}>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 500, marginBottom: 6, color: '#374151' }}></label>
+          <div style={{ marginBottom: 14 }}>
+            <label htmlFor="login-password" style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 5, color: '#374151' }}>
+              Password
+            </label>
             <div style={{ position: 'relative' }}>
               <div style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none', display: 'flex' }}>
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -348,14 +352,15 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLogin, onShowRegister })
                 </svg>
               </div>
               <input
+                id="login-password"
                 type={showPassword ? 'text' : 'password'}
                 autoComplete="current-password"
-                placeholder="Password"
+                placeholder="Masukkan password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 style={{
                   width: '100%',
-                  padding: '9px 36px 9px 36px',
+                  padding: '9px 40px 9px 36px',
                   borderRadius: 4,
                   border: '1px solid #d1d5db',
                   fontSize: 16,
@@ -363,17 +368,19 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLogin, onShowRegister })
                   outline: 'none',
                   transition: 'border-color 0.15s ease'
                 }}
-                onFocus={(e) => e.target.style.borderColor = '#1AB1E5'}
+                onFocus={(e) => e.target.style.borderColor = '#04C99E'}
                 onBlur={(e) => e.target.style.borderColor = '#d1d5db'}
               />
               <button
                 type="button"
+                aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
                 onClick={() => setShowPassword((v) => !v)}
                 tabIndex={-1}
                 style={{
-                  position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)',
-                  background: 'transparent', border: 'none', cursor: 'pointer', padding: 4,
-                  display: 'flex', alignItems: 'center', color: '#9ca3af'
+                  position: 'absolute', right: 3, top: '50%', transform: 'translateY(-50%)',
+                  width: 34, height: 34,
+                  background: 'transparent', border: 'none', cursor: 'pointer', padding: 0,
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6b7280'
                 }}
               >
                 {showPassword ? (
@@ -390,12 +397,12 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLogin, onShowRegister })
               </button>
             </div>
           </div>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 20, cursor: 'pointer', fontSize: 12, color: '#374151', userSelect: 'none' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 18, cursor: 'pointer', fontSize: 12.5, color: '#374151', userSelect: 'none' }}>
             <input
               type="checkbox"
               checked={rememberMe}
               onChange={(e) => setRememberMe(e.target.checked)}
-              style={{ width: 14, height: 14, cursor: 'pointer', accentColor: '#2563eb' }}
+              style={{ width: 15, height: 15, cursor: 'pointer', accentColor: '#04C99E' }}
             />
             Ingat saya
           </label>
@@ -404,10 +411,11 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLogin, onShowRegister })
             disabled={loading}
             style={{
               width: '100%',
+              minHeight: 40,
               padding: '10px 12px',
               borderRadius: 4,
               border: 'none',
-              background: loading ? '#9ca3af' : '#2563eb',
+              background: loading ? '#9ca3af' : '#04C99E',
               color: '#fff',
               cursor: loading ? 'default' : 'pointer',
               fontSize: 14,
@@ -416,11 +424,10 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLogin, onShowRegister })
               alignItems: 'center',
               justifyContent: 'center',
               gap: 8,
-              boxShadow: loading ? 'none' : '0 8px 20px rgba(37,99,235,0.3)',
               transition: 'background 0.15s ease'
             }}
-            onMouseEnter={(e) => { if (!loading) e.currentTarget.style.background = '#1d4ed8'; }}
-            onMouseLeave={(e) => { if (!loading) e.currentTarget.style.background = '#2563eb'; }}
+            onMouseEnter={(e) => { if (!loading) e.currentTarget.style.background = '#04B58E'; }}
+            onMouseLeave={(e) => { if (!loading) e.currentTarget.style.background = '#04C99E'; }}
           >
             {loading && (
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="3" strokeLinecap="round" style={{ animation: 'spin 0.8s linear infinite' }}>
@@ -430,12 +437,12 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLogin, onShowRegister })
             {loading ? 'Memproses...' : 'Masuk'}
           </button>
         </form>
-        <div style={{ marginTop: 16, textAlign: 'center', fontSize: 12.5, color: '#374151' }}>
+        <div style={{ marginTop: 18, textAlign: 'center', fontSize: 12.5, color: '#374151' }}>
           Belum punya akun?{' '}
           <button
             type="button"
             onClick={onShowRegister}
-            style={{ background: 'transparent', border: 'none', padding: 0, color: '#2563eb', fontWeight: 600, fontSize: 12.5, cursor: 'pointer', textDecoration: 'underline' }}
+            style={{ background: 'transparent', border: 'none', padding: '4px 6px', color: '#04B58E', fontWeight: 600, fontSize: 12.5, cursor: 'pointer', textDecoration: 'underline' }}
           >
             Daftar
           </button>
@@ -627,7 +634,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({ onBackToLogin }) => 
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        background: 'radial-gradient(circle at top left, #eff6ff 0, #e0f2fe 40%, #eef2ff 100%)',
+        background: '#f3f4f6',
         fontFamily: 'Tahoma, Geneva, sans-serif',
         fontSize: 14,
         padding: isMobile ? 16 : 0,
@@ -638,12 +645,11 @@ export const RegisterView: React.FC<RegisterViewProps> = ({ onBackToLogin }) => 
         style={{
           width: isMobile ? '100%' : 380,
           maxWidth: isMobile ? 380 : '90%',
-          background: 'rgba(255,255,255,0.98)',
-          backdropFilter: 'blur(10px)',
-          borderRadius: isMobile ? 16 : 8,
-          padding: isMobile ? '28px 22px 22px' : '36px 32px 28px',
-          boxShadow: '0 25px 60px rgba(15,23,42,0.3)',
-          border: '1px solid rgba(148,163,184,0.2)',
+          background: '#ffffff',
+          borderRadius: isMobile ? 8 : 4,
+          padding: isMobile ? '28px 22px 22px' : '32px 30px 26px',
+          boxShadow: '0 6px 24px rgba(15,23,42,0.1)',
+          border: '1px solid #e5e7eb',
           boxSizing: 'border-box',
         }}
       >
@@ -665,7 +671,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({ onBackToLogin }) => 
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 style={registerInputStyle}
-                onFocus={(e) => (e.target.style.borderColor = '#1AB1E5')}
+                onFocus={(e) => (e.target.style.borderColor = '#04C99E')}
                 onBlur={(e) => (e.target.style.borderColor = '#d1d5db')}
               />
               <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 6 }}>
@@ -673,7 +679,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({ onBackToLogin }) => 
               </div>
             </div>
             {searchError && (
-              <div style={{ marginBottom: 16, padding: '8px 12px', borderRadius: 6, background: '#fef2f2', color: '#b91c1c', fontSize: 12.5 }}>
+              <div style={{ marginBottom: 16, padding: '8px 12px', borderRadius: 4, background: '#fef2f2', color: '#b91c1c', fontSize: 12.5 }}>
                 {searchError}
               </div>
             )}
@@ -681,10 +687,12 @@ export const RegisterView: React.FC<RegisterViewProps> = ({ onBackToLogin }) => 
               type="submit"
               disabled={searching}
               style={{
-                width: '100%', padding: '10px 12px', borderRadius: 4, border: 'none',
-                background: searching ? '#9ca3af' : '#2563eb', color: '#fff',
+                width: '100%', minHeight: 40, padding: '10px 12px', borderRadius: 4, border: 'none',
+                background: searching ? '#9ca3af' : '#04C99E', color: '#fff',
                 cursor: searching ? 'default' : 'pointer', fontSize: 14, fontWeight: 600,
               }}
+              onMouseEnter={(e) => { if (!searching) e.currentTarget.style.background = '#04B58E'; }}
+              onMouseLeave={(e) => { if (!searching) e.currentTarget.style.background = '#04C99E'; }}
             >
               {searching ? 'Mencari...' : 'Cari'}
             </button>
@@ -744,22 +752,24 @@ export const RegisterView: React.FC<RegisterViewProps> = ({ onBackToLogin }) => 
               type="submit"
               disabled={submitting}
               style={{
-                width: '100%', padding: '10px 12px', borderRadius: 4, border: 'none',
-                background: submitting ? '#9ca3af' : '#2563eb', color: '#fff',
+                width: '100%', minHeight: 40, padding: '10px 12px', borderRadius: 4, border: 'none',
+                background: submitting ? '#9ca3af' : '#04C99E', color: '#fff',
                 cursor: submitting ? 'default' : 'pointer', fontSize: 14, fontWeight: 600,
               }}
+              onMouseEnter={(e) => { if (!submitting) e.currentTarget.style.background = '#04B58E'; }}
+              onMouseLeave={(e) => { if (!submitting) e.currentTarget.style.background = '#04C99E'; }}
             >
               {submitting ? 'Memproses...' : 'Daftar'}
             </button>
           </form>
         )}
 
-        <div style={{ marginTop: 16, textAlign: 'center', fontSize: 12.5, color: '#374151' }}>
+        <div style={{ marginTop: 18, textAlign: 'center', fontSize: 12.5, color: '#374151' }}>
           Sudah punya akun?{' '}
           <button
             type="button"
             onClick={onBackToLogin}
-            style={{ background: 'transparent', border: 'none', padding: 0, color: '#2563eb', fontWeight: 600, fontSize: 12.5, cursor: 'pointer', textDecoration: 'underline' }}
+            style={{ background: 'transparent', border: 'none', padding: '4px 6px', color: '#04B58E', fontWeight: 600, fontSize: 12.5, cursor: 'pointer', textDecoration: 'underline' }}
           >
             Masuk
           </button>

@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import Swal from 'sweetalert2';
 import { ModalRegistrasiIGD } from '../components/ModalRegistrasiIGD';
 import { ModalPengajuanSEP, type SepItem } from '../components/ModalPengajuanSEP';
@@ -96,6 +97,65 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
   const [selectedPatient, setSelectedPatient] = React.useState<Patient | null>(null);
   const [periksaPatient, setPeriksaPatient] = React.useState<Patient | null>(null);
   const filterDropdownRef = React.useRef<HTMLDivElement>(null);
+
+  // Menu titik tiga vertikal (⋮) per baris untuk aksi Edit & Hapus
+  const [rowActionMenu, setRowActionMenu] = React.useState<{ patient: Patient; top: number; right: number; openUp: boolean } | null>(null);
+  const rowActionMenuRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    if (!rowActionMenu) return;
+    const onOutside = (e: MouseEvent) => {
+      if (rowActionMenuRef.current && !rowActionMenuRef.current.contains(e.target as Node)) {
+        setRowActionMenu(null);
+      }
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setRowActionMenu(null);
+    };
+    document.addEventListener('mousedown', onOutside);
+    document.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      document.removeEventListener('keydown', onEsc);
+    };
+  }, [rowActionMenu]);
+
+  const handleEditPatient = (patient: Patient) => {
+    setRowActionMenu(null);
+    setSelectedPatient(patient);
+    console.log('Edit patient:', patient);
+    // TODO: Implement edit functionality
+  };
+
+  const handleDeletePatient = async (patient: Patient) => {
+    setRowActionMenu(null);
+    const result = await Swal.fire({
+      icon: 'warning',
+      title: 'Konfirmasi Hapus',
+      html: `Apakah Anda yakin ingin menghapus data registrasi:<br><strong>${patient.nm_pasien}</strong><br>(${patient.no_rawat})?`,
+      showCancelButton: true,
+      confirmButtonColor: '#dc2626',
+      cancelButtonColor: '#6b7280',
+      confirmButtonText: 'Ya, Hapus',
+      cancelButtonText: 'Batal',
+    });
+
+    if (result.isConfirmed) {
+      try {
+        const res = await fetch(`/api/registrasi/${patient.no_rawat}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (!res.ok) {
+          Swal.fire({ icon: 'error', title: 'Gagal', text: data.error || 'Gagal menghapus data', confirmButtonColor: '#04C99E' });
+          return;
+        }
+        Swal.fire({ icon: 'success', title: 'Berhasil', text: 'Data registrasi berhasil dihapus', showConfirmButton: false, timer: 2000 });
+        fetchPatients();
+        if (selectedPatient?.no_rawat === patient.no_rawat) setSelectedPatient(null);
+      } catch {
+        Swal.fire({ icon: 'error', title: 'Error', text: 'Terjadi kesalahan saat menghapus', confirmButtonColor: '#04C99E' });
+      }
+    }
+  };
 
   // Dropdown "[BPJS] > Cetak SEP / Riwayat Kunjungan" — pola persis dgn
   // dropdown kolom Dokter di RawatJalanView (App.tsx): posisi dihitung dari
@@ -482,130 +542,42 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
         {/* Toolbar */}
         <div style={{
           display: 'flex',
-          justifyContent: 'space-between',
+          justifyContent: 'flex-end',
           alignItems: 'center',
-          marginBottom: 16,
+          marginBottom: 14,
           flexShrink: 0,
           flexWrap: 'wrap',
-          gap: 8
+          gap: 10
         }}>
-          <div style={{ fontSize: 15, fontWeight: 600, color: '#111827' }}>
-           
-          </div>
-
-          {/* Right Section: Actions + Search Box and Filter */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            {/* Registrasi Button */}
+          {/* Right Section: Primary CTA | Search + Filter */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            {/* Primary CTA — satu-satunya tombol solid hijau */}
             <button
               type="button"
               onClick={() => setShowModal(true)}
               style={{
-                padding: '6px 14px',
-                borderRadius: 8,
+                height: 36,
+                padding: '0 14px',
+                borderRadius: 0,
                 border: 'none',
                 background: '#04C99E',
                 color: '#ffffff',
                 cursor: 'pointer',
-                fontSize: 12,
-                fontWeight: 500,
-                display: 'flex',
+                fontSize: 12.5,
+                fontWeight: 600,
+                display: 'inline-flex',
                 alignItems: 'center',
                 gap: 6,
-                whiteSpace: 'nowrap'
+                whiteSpace: 'nowrap',
+                transition: 'background 0.15s ease',
               }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = '#04B58E'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = '#04C99E'; }}
             >
               <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                 <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
               </svg>
               Registrasi
-            </button>
-
-            {/* Edit Button */}
-            <button
-              type="button"
-              onClick={() => {
-                if (!selectedPatient) {
-                  Swal.fire({
-                    icon: 'warning',
-                    title: 'Peringatan',
-                    text: 'Silakan pilih pasien terlebih dahulu',
-                    confirmButtonColor: '#04C99E'
-                  });
-                  return;
-                }
-                console.log('Edit patient:', selectedPatient);
-                // TODO: Implement edit functionality
-              }}
-              style={{
-                padding: 0,
-                border: 'none',
-                background: 'transparent',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center'
-              }}
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none">
-                <path d="M21.2799 6.40005L11.7399 15.94C10.7899 16.89 7.96987 17.33 7.33987 16.7C6.70987 16.07 7.13987 13.25 8.08987 12.3L17.6399 2.75002C17.8754 2.49308 18.1605 2.28654 18.4781 2.14284C18.7956 1.99914 19.139 1.92124 19.4875 1.9139C19.8359 1.90657 20.1823 1.96991 20.5056 2.10012C20.8289 2.23033 21.1225 2.42473 21.3686 2.67153C21.6147 2.91833 21.8083 3.21243 21.9376 3.53609C22.0669 3.85976 22.1294 4.20626 22.1211 4.55471C22.1128 4.90316 22.0339 5.24635 21.8894 5.5635C21.7448 5.88065 21.5375 6.16524 21.2799 6.40005V6.40005Z" stroke="#000000" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-                <path d="M11 4H6C4.93913 4 3.92178 4.42142 3.17163 5.17157C2.42149 5.92172 2 6.93913 2 8V18C2 19.0609 2.42149 20.0783 3.17163 20.8284C3.92178 21.5786 4.93913 22 6 22H17C19.21 22 20 20.2 20 18V13" stroke="#000000" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-              </svg>
-            </button>
-
-            {/* Hapus Button */}
-            <button
-              type="button"
-              onClick={async () => {
-                if (!selectedPatient) {
-                  Swal.fire({
-                    icon: 'warning',
-                    title: 'Peringatan',
-                    text: 'Silakan pilih pasien terlebih dahulu',
-                    confirmButtonColor: '#04C99E'
-                  });
-                  return;
-                }
-
-                const result = await Swal.fire({
-                  icon: 'warning',
-                  title: 'Konfirmasi Hapus',
-                  html: `Apakah Anda yakin ingin menghapus data registrasi:<br><strong>${selectedPatient.nm_pasien}</strong><br>(${selectedPatient.no_rawat})?`,
-                  showCancelButton: true,
-                  confirmButtonColor: '#dc2626',
-                  cancelButtonColor: '#6b7280',
-                  confirmButtonText: 'Ya, Hapus',
-                  cancelButtonText: 'Batal'
-                });
-
-                if (result.isConfirmed) {
-                  try {
-                    const res = await fetch(`/api/registrasi/${selectedPatient.no_rawat}`, { method: 'DELETE' });
-                    const data = await res.json();
-                    if (!res.ok) {
-                      Swal.fire({ icon: 'error', title: 'Gagal', text: data.error || 'Gagal menghapus data', confirmButtonColor: '#04C99E' });
-                      return;
-                    }
-                    Swal.fire({ icon: 'success', title: 'Berhasil', text: 'Data registrasi berhasil dihapus', confirmButtonColor: '#04C99E' });
-                    fetchPatients();
-                    setSelectedPatient(null);
-                  } catch {
-                    Swal.fire({ icon: 'error', title: 'Error', text: 'Terjadi kesalahan saat menghapus', confirmButtonColor: '#04C99E' });
-                  }
-                }
-              }}
-              style={{
-                padding: 0,
-                border: 'none',
-                background: 'transparent',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center'
-              }}
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" fill="#dc2626" width="20" height="20" viewBox="0 0 24 24">
-                <path d="M1,20a1,1,0,0,0,1,1h8a1,1,0,0,0,0-2H3.071A7.011,7.011,0,0,1,10,13a5.044,5.044,0,1,0-3.377-1.337A9.01,9.01,0,0,0,1,20ZM10,5A3,3,0,1,1,7,8,3,3,0,0,1,10,5Zm12.707,9.707L20.414,17l2.293,2.293a1,1,0,1,1-1.414,1.414L19,18.414l-2.293,2.293a1,1,0,0,1-1.414-1.414L17.586,17l-2.293-2.293a1,1,0,0,1,1.414-1.414L19,15.586l2.293-2.293a1,1,0,0,1,1.414,1.414Z"/>
-              </svg>
             </button>
 
             {/* Search Box */}
@@ -614,30 +586,36 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
               placeholder="Cari pasien..."
               value={searchText}
               onChange={(e) => setSearchText(e.target.value)}
+              onFocus={(e) => { e.currentTarget.style.borderColor = '#04C99E'; }}
+              onBlur={(e) => { e.currentTarget.style.borderColor = '#d1d5db'; }}
               style={{
-                padding: '6px 12px',
-                borderRadius: 8,
+                height: 36,
+                padding: '0 12px',
+                borderRadius: 0,
                 border: '1px solid #d1d5db',
-                fontSize: 12,
-                width: 250,
-                outline: 'none'
+                fontSize: 12.5,
+                width: 240,
+                outline: 'none',
+                boxSizing: 'border-box',
               }}
             />
 
             {/* Filter Button with Dropdown */}
             <div ref={filterDropdownRef} style={{ position: 'relative' }}>
               <button
+                type="button"
                 onClick={() => setShowFilterDropdown(!showFilterDropdown)}
                 style={{
-                  padding: '6px 16px',
-                  borderRadius: 8,
-                  border: '1px solid #d1d5db',
-                  background: '#ffffff',
-                  color: '#374151',
+                  height: 36,
+                  padding: '0 14px',
+                  borderRadius: 0,
+                  border: showFilterDropdown ? '1px solid #04C99E' : '1px solid #d1d5db',
+                  background: showFilterDropdown ? '#F4FBF8' : '#ffffff',
+                  color: showFilterDropdown ? '#04B58E' : '#374151',
                   cursor: 'pointer',
-                  fontSize: 12,
+                  fontSize: 12.5,
                   fontWeight: 500,
-                  display: 'flex',
+                  display: 'inline-flex',
                   alignItems: 'center',
                   gap: 6
                 }}
@@ -661,22 +639,24 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
                     marginTop: 4,
                     padding: 12,
                     background: '#ffffff',
-                    border: '1px solid #e5e7eb',
-                    borderRadius: 8,
-                    boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
+                    border: '1px solid #d1d5db',
+                    borderRadius: 0,
+                    boxShadow: '0 6px 18px rgba(15,23,42,0.12)',
                     zIndex: 100,
-                    width: 120
+                    width: 168
                   }}
                 >
                   <div style={{ marginBottom: 8 }}>
+                    <label style={{ display: 'block', fontSize: 11, color: '#6b7280', marginBottom: 3 }}>Dari Tanggal</label>
                     <input
                       type="date"
                       value={tglDari}
                       onChange={(e) => setTglDari(e.target.value)}
                       style={{
                         width: '100%',
-                        padding: '6px 8px',
-                        borderRadius: 6,
+                        height: 32,
+                        padding: '0 8px',
+                        borderRadius: 0,
                         border: '1px solid #d1d5db',
                         fontSize: 12,
                         boxSizing: 'border-box'
@@ -684,14 +664,16 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
                     />
                   </div>
                   <div>
+                    <label style={{ display: 'block', fontSize: 11, color: '#6b7280', marginBottom: 3 }}>Sampai Tanggal</label>
                     <input
                       type="date"
                       value={tglSampai}
                       onChange={(e) => setTglSampai(e.target.value)}
                       style={{
                         width: '100%',
-                        padding: '6px 8px',
-                        borderRadius: 6,
+                        height: 32,
+                        padding: '0 8px',
+                        borderRadius: 0,
                         border: '1px solid #d1d5db',
                         fontSize: 12,
                         boxSizing: 'border-box'
@@ -722,38 +704,40 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
         )}
 
         {/* Patient List Table */}
-        <div style={{ borderRadius: 12, border: '1px solid #e5e7eb', overflow: 'auto', flex: 1, minHeight: 0 }}>
+        <div style={{ position: 'relative', flex: 1, minHeight: 0 }}>
+          <div style={{ borderRadius: 0, border: '1px solid #e5e7eb', background: '#ffffff', overflow: 'auto', height: '100%' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
             <thead style={{ position: 'sticky', top: 0, background: '#f3f4f6', zIndex: 1 }}>
               <tr>
                 {/* width 1% + nowrap → kolom selebar isinya saja, supaya Nama
                     Pasien tidak terdorong jauh (sisa lebar tabel ke kolom lain). */}
-                <th style={{ padding: '8px', textAlign: 'left', borderBottom: '2px solid #e5e7eb', width: '1%', whiteSpace: 'nowrap' }}>No. Rawat</th>
+                <th style={{ padding: '8px', textAlign: 'left', borderBottom: '2px solid #e5e7eb', width: '1%', whiteSpace: 'nowrap' }}>No. RM</th>
                 <th style={{ padding: '8px', textAlign: 'left', borderBottom: '2px solid #e5e7eb' }}>Nama Pasien</th>
-                <th style={{ padding: '8px', textAlign: 'left', borderBottom: '2px solid #e5e7eb' }}>No. RM</th>
+                <th style={{ padding: '8px', textAlign: 'left', borderBottom: '2px solid #e5e7eb', width: '1%', whiteSpace: 'nowrap' }}>No. Rawat</th>
                 <th style={{ padding: '8px', textAlign: 'left', borderBottom: '2px solid #e5e7eb' }}>Tgl. Registrasi</th>
                 <th style={{ padding: '8px', textAlign: 'left', borderBottom: '2px solid #e5e7eb' }}>Jam</th>
                 <th style={{ padding: '8px', textAlign: 'left', borderBottom: '2px solid #e5e7eb' }}>Dokter</th>
                 <th style={{ padding: '8px', textAlign: 'left', borderBottom: '2px solid #e5e7eb' }}>Jenis Bayar</th>
                 <th style={{ padding: '8px', textAlign: 'left', borderBottom: '2px solid #e5e7eb' }}>Status</th>
+                <th style={{ padding: '8px', textAlign: 'center', borderBottom: '2px solid #e5e7eb', width: '1%', whiteSpace: 'nowrap' }}>Aksi</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={8} style={{ padding: '24px', textAlign: 'center', color: '#6b7280' }}>
+                  <td colSpan={9} style={{ padding: '24px', textAlign: 'center', color: '#6b7280' }}>
                     Memuat data...
                   </td>
                 </tr>
               ) : error ? (
                 <tr>
-                  <td colSpan={8} style={{ padding: '24px', textAlign: 'center', color: '#dc2626' }}>
+                  <td colSpan={9} style={{ padding: '24px', textAlign: 'center', color: '#dc2626' }}>
                     {error}
                   </td>
                 </tr>
               ) : patients.length === 0 ? (
                 <tr>
-                  <td colSpan={8} style={{ padding: '24px', textAlign: 'center', color: '#6b7280' }}>
+                  <td colSpan={9} style={{ padding: '24px', textAlign: 'center', color: '#6b7280' }}>
                     Tidak ada data registrasi
                   </td>
                 </tr>
@@ -794,14 +778,36 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
                         }
                       }}
                     >
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>
-                        {/* Klik No. Rawat → menu: "Pemeriksaan IGD" (dulu langsung
-                            terbuka saat klik) + menu dokumen HPK/KE yg sama dgn Pendaftaran. */}
-                        <MenuNoRawat
-                          noRawat={patient.no_rawat}
-                          namaPasien={patient.nm_pasien}
-                          aksiAtas={[{ label: 'Pemeriksaan IGD', onClick: () => setPeriksaPatient(patient) }]}
-                        />
+                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>
+                        <button
+                          type="button"
+                          title="Klik untuk membuka Pemeriksaan IGD"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedPatient(patient);
+                            setPeriksaPatient(patient);
+                          }}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            height: 28,
+                            padding: '0 9px',
+                            borderRadius: 0,
+                            border: 'none',
+                            background: '#2563eb',
+                            color: '#ffffff',
+                            fontSize: 11.5,
+                            fontWeight: 600,
+                            fontVariantNumeric: 'tabular-nums',
+                            whiteSpace: 'nowrap',
+                            cursor: 'pointer',
+                            transition: 'background 0.12s ease',
+                          }}
+                          onMouseEnter={(e) => { e.currentTarget.style.background = '#1d4ed8'; }}
+                          onMouseLeave={(e) => { e.currentTarget.style.background = '#2563eb'; }}
+                        >
+                          {patient.no_rkm_medis}
+                        </button>
                       </td>
                       <td
                         onClick={(e) => {
@@ -828,8 +834,12 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
                           {patient.nm_pasien} <span style={{ color: '#6b7280', fontWeight: 400 }}>({patient.umur})</span>
                         </div>
                       </td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', fontSize: 12, fontWeight: 400, color: '#000000' }}>
-                        {patient.no_rkm_medis}
+                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>
+                        <MenuNoRawat
+                          noRawat={patient.no_rawat}
+                          namaPasien={patient.nm_pasien}
+                          noRm={patient.no_rkm_medis}
+                        />
                       </td>
                       <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb', fontSize: 12, color: '#374151' }}>
                         {formatDate(patient.tgl_registrasi)}
@@ -861,10 +871,10 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
                                 }
                               }}
                               style={{
-                                padding: '4px 8px', borderRadius: 2, border: '1px solid #2563eb',
+                                height: 28, padding: '0 9px', borderRadius: 0, border: '1px solid #2563eb',
                                 background: '#ffffff', color: '#2563eb', cursor: 'pointer',
-                                fontSize: 11, fontWeight: 600, transition: 'all 0.2s ease',
-                                display: 'flex', alignItems: 'center', gap: 4,
+                                fontSize: 11.5, fontWeight: 600, transition: 'all 0.15s ease',
+                                display: 'inline-flex', alignItems: 'center', gap: 4,
                               }}
                               onMouseEnter={(e) => { e.currentTarget.style.background = '#2563eb'; e.currentTarget.style.color = '#ffffff'; }}
                               onMouseLeave={(e) => { e.currentTarget.style.background = '#ffffff'; e.currentTarget.style.color = '#2563eb'; }}
@@ -934,23 +944,100 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
                           )}
                           </div>
                         ) : (
-                          patient.png_jawab || '-'
+                          patient.png_jawab && patient.png_jawab.trim() !== '-'
+                            ? patient.png_jawab
+                            : <span style={{ color: '#9ca3af' }}>Belum ditentukan</span>
                         )}
                       </td>
                       <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <span style={{ fontSize: 12, color: '#374151' }}>
-                            {patient.stts}
-                          </span>
-                          {patient.dirawat && (
-                            <span
-                              title="Pasien sudah lanjut Rawat Inap"
-                              style={{ padding: '2px 8px', borderRadius: 2, background: '#16a34a', color: '#ffffff', fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap' }}
+                        {(() => {
+                          const st = patient.stts || '-';
+                          const badge =
+                            st === 'Sudah' ? { bg: '#ecfdf3', color: '#166534' } :
+                            st === 'Belum' ? { bg: '#fef3c7', color: '#92400e' } :
+                            st === 'Batal' ? { bg: '#fee2e2', color: '#991b1b' } :
+                            st === 'Dirujuk' ? { bg: '#dbeafe', color: '#1e40af' } :
+                            st === 'Dirawat' ? { bg: '#f3e8ff', color: '#6b21a8' } :
+                            { bg: '#f3f4f6', color: '#374151' };
+                          return (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                              <span style={{ padding: '3px 8px', borderRadius: 0, background: badge.bg, color: badge.color, fontSize: 11.5, fontWeight: 600, whiteSpace: 'nowrap' }}>
+                                {st}
+                              </span>
+                              {patient.dirawat && st !== 'Dirawat' && (
+                                <span
+                                  title="Pasien sudah lanjut Rawat Inap"
+                                  style={{ padding: '3px 8px', borderRadius: 0, background: '#16a34a', color: '#ffffff', fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap' }}
+                                >
+                                  Dirawat
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })()}
+                      </td>
+                      <td
+                        style={{ padding: '4px 8px', borderBottom: '1px solid #e5e7eb', textAlign: 'center', width: '1%', whiteSpace: 'nowrap' }}
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {(() => {
+                          const menuOpen = rowActionMenu?.patient.no_rawat === patient.no_rawat;
+                          return (
+                            <button
+                              type="button"
+                              aria-label={`Aksi untuk ${patient.nm_pasien}`}
+                              title="Edit / Hapus"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (menuOpen) {
+                                  setRowActionMenu(null);
+                                  return;
+                                }
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                const spaceBelow = window.innerHeight - rect.bottom - 12;
+                                const openUp = spaceBelow < 110;
+                                setSelectedPatient(patient);
+                                setRowActionMenu({
+                                  patient,
+                                  top: openUp ? rect.top - 4 : rect.bottom + 4,
+                                  right: Math.max(12, window.innerWidth - rect.right),
+                                  openUp,
+                                });
+                              }}
+                              style={{
+                                width: 30,
+                                height: 30,
+                                padding: 0,
+                                borderRadius: 0,
+                                border: menuOpen ? '1px solid #04C99E' : '1px solid transparent',
+                                background: menuOpen ? '#EBFAED' : 'transparent',
+                                color: menuOpen ? '#047857' : '#4b5563',
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                              }}
+                              onMouseEnter={(e) => {
+                                if (!menuOpen) {
+                                  e.currentTarget.style.background = '#f3f4f6';
+                                  e.currentTarget.style.color = '#111827';
+                                }
+                              }}
+                              onMouseLeave={(e) => {
+                                if (!menuOpen) {
+                                  e.currentTarget.style.background = 'transparent';
+                                  e.currentTarget.style.color = '#4b5563';
+                                }
+                              }}
                             >
-                              Dirawat
-                            </span>
-                          )}
-                        </div>
+                              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                                <circle cx="12" cy="5" r="1.8" />
+                                <circle cx="12" cy="12" r="1.8" />
+                                <circle cx="12" cy="19" r="1.8" />
+                              </svg>
+                            </button>
+                          );
+                        })()}
                       </td>
                     </tr>
                   );
@@ -958,8 +1045,102 @@ export const IGDKView: React.FC<IGDKViewProps> = ({ user }) => {
               )}
             </tbody>
           </table>
+          </div>
+          {!loading && (
+            <div
+              style={{
+                position: 'absolute',
+                top: '100%',
+                right: 0,
+                marginTop: 4,
+                padding: '2px 8px',
+                fontSize: 11,
+                color: '#6b7280',
+                pointerEvents: 'none',
+              }}
+            >
+              {patients.length} Pasien
+            </div>
+          )}
         </div>
       </section>
+
+      {rowActionMenu && createPortal(
+        <div
+          ref={rowActionMenuRef}
+          onClick={(e) => e.stopPropagation()}
+          style={{
+            position: 'fixed',
+            top: rowActionMenu.top,
+            right: rowActionMenu.right,
+            transform: rowActionMenu.openUp ? 'translateY(-100%)' : 'none',
+            minWidth: 148,
+            background: '#ffffff',
+            border: '1px solid #d1d5db',
+            borderRadius: 0,
+            boxShadow: '0 8px 20px rgba(15,23,42,0.14)',
+            zIndex: 9999,
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => handleEditPatient(rowActionMenu.patient)}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              width: '100%',
+              padding: '9px 12px',
+              border: 'none',
+              borderBottom: '1px solid #f1f5f9',
+              background: '#ffffff',
+              color: '#374151',
+              fontSize: 12.5,
+              fontWeight: 500,
+              textAlign: 'left',
+              cursor: 'pointer',
+            }}
+            onMouseEnter={(e) => { e.currentTarget.style.background = '#F4FBF8'; e.currentTarget.style.color = '#04B58E'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = '#ffffff'; e.currentTarget.style.color = '#374151'; }}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+            </svg>
+            <span>Edit</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleDeletePatient(rowActionMenu.patient)}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              width: '100%',
+              padding: '9px 12px',
+              border: 'none',
+              background: '#ffffff',
+              color: '#dc2626',
+              fontSize: 12.5,
+              fontWeight: 500,
+              textAlign: 'left',
+              cursor: 'pointer',
+            }}
+            onMouseEnter={(e) => { e.currentTarget.style.background = '#fef2f2'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = '#ffffff'; }}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="3 6 5 6 21 6" />
+              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+              <path d="M10 11v6" />
+              <path d="M14 11v6" />
+              <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+            </svg>
+            <span>Hapus</span>
+          </button>
+        </div>,
+        document.body
+      )}
 
       {historiPelayananPatient && (
         <HistoriPelayananBpjsModal

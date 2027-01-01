@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../services/diagnosa_service.dart';
+import '../theme/app_theme.dart';
 import 'modal_input_kit.dart';
 
 /// showDiagnosaInputPanel — modal "Input Diagnosa" (gaya modal Input
@@ -194,19 +195,19 @@ class _DiagnosaInputPanelState extends State<_DiagnosaInputPanel> {
     return [
       KitSegment(
         labels: [
-          'Diagnosa (ICD10)${_diagnosa.isEmpty ? '' : ' · ${_diagnosa.length}'}',
-          'Prosedur (ICD9)${_prosedur.isEmpty ? '' : ' · ${_prosedur.length}'}',
+          'Diagnosa (ICD-10)${_diagnosa.isEmpty ? '' : ' · ${_diagnosa.length}'}',
+          'Prosedur (ICD-9)${_prosedur.isEmpty ? '' : ' · ${_prosedur.length}'}',
         ],
         index: _tab,
         onChanged: _gantiTab,
       ),
       const SizedBox(height: 16),
-      KitLabel(dx ? 'Cari Diagnosa ICD10' : 'Cari Prosedur ICD9'),
+      KitLabel(dx ? 'Cari Diagnosa ICD-10' : 'Cari Prosedur ICD-9'),
       TextField(
         controller: _search,
         onChanged: _onSearch,
-        decoration: kitDeco(hint: dx ? 'Cari kode/nama penyakit...' : 'Cari kode/deskripsi prosedur...', prefixIcon: const Icon(Icons.search, size: 16, color: kKitGreen)),
-        style: const TextStyle(fontSize: 15),
+        decoration: kitDeco(hint: dx ? 'Cari kode/nama penyakit...' : 'Cari kode/deskripsi prosedur...', prefixIcon: const Icon(Icons.search_rounded, size: 18, color: kTextMuted)),
+        style: const TextStyle(fontSize: 14, color: kText),
       ),
       KitResultBox(
         loading: _searching,

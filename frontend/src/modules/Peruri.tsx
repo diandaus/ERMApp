@@ -449,6 +449,15 @@ const PerluDiprosesSection: React.FC = () => {
   const [tglAkhir, setTglAkhir] = useFilterTersimpan('peruri.perlu.tglAkhir', todayStr);
   const [jenis, setJenis] = useFilterTersimpan<JenisRawat>('peruri.perlu.jenis', 'Ralan');
   const [jenisDokumen, setJenisDokumen] = useFilterTersimpan('peruri.perlu.jenisDokumen', 'Semua');
+  const dokumenOptions = React.useMemo(
+    () => (jenis === 'Ranap' ? PERLU_DOKUMEN_OPTIONS.filter((o) => o.value !== 'Ringkasan Perawatan') : PERLU_DOKUMEN_OPTIONS),
+    [jenis],
+  );
+  React.useEffect(() => {
+    if (jenis === 'Ranap' && jenisDokumen === 'Ringkasan Perawatan') {
+      setJenisDokumen('Semua');
+    }
+  }, [jenis, jenisDokumen, setJenisDokumen]);
   const [kdDokter, setKdDokter] = useFilterTersimpan('peruri.perlu.kdDokter', '');
   // Dokter yg OTP-nya salah input → tombol "OTP" di header grupnya tampil.
   const [otpSalah, setOtpSalah] = React.useState<string[]>(() => kdDokterOtpSalah());
@@ -636,7 +645,7 @@ const PerluDiprosesSection: React.FC = () => {
         <input type="date" value={tglAwal} onChange={(e) => setTglAwal(e.target.value)} style={filterInputStyle} />
         <span style={{ fontSize: 13, color: '#6b7280' }}>s/d</span>
         <input type="date" value={tglAkhir} onChange={(e) => setTglAkhir(e.target.value)} style={filterInputStyle} />
-        <FilterSelect value={jenisDokumen} onChange={setJenisDokumen} options={PERLU_DOKUMEN_OPTIONS} lebar={185} />
+        <FilterSelect value={jenisDokumen} onChange={setJenisDokumen} options={dokumenOptions} lebar={185} />
         <FilterPilihan kode={kdDokter} nama={nmDokter} placeholder="Semua Dokter" Modal={ModalCariDokter} onChange={(kd, nm) => { setKdDokter(kd); setNmDokter(nm); }} />
         <FilterPilihan kode={kdPj} nama={nmPj} placeholder="Semua Cara Bayar" lebar={180} Modal={ModalCariCaraBayar} onChange={(kd, nm) => { setKdPj(kd); setNmPj(nm); }} />
         <FilterSelect value={statusBayar} onChange={setStatusBayar} options={STATUS_BAYAR_OPTIONS} />

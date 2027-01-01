@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { DetailOperasiPasienView } from './DetailOperasiPasien';
 
 // ============================================================================
@@ -17,8 +18,16 @@ export type BookingOperasiRow = {
   nama_pasien: string;
   umur: string;
   jk: string;
+  tmp_lahir?: string;
   tgl_lahir: string;
   alamat_pasien: string;
+  gol_darah?: string;
+  pekerjaan?: string;
+  p_jawab?: string;
+  hubunganpj?: string;
+  almt_pj?: string;
+  no_tlp?: string;
+  png_jawab?: string;
   tanggal: string;
   jam_mulai: string;
   jam_selesai: string;
@@ -44,12 +53,15 @@ const FILTER_OPTIONS: { key: Filter; label: string }[] = [
 ];
 
 const inputStyle: React.CSSProperties = {
-  padding: '7px 10px',
-  borderRadius: 6,
+  height: 36,
+  padding: '0 10px',
+  borderRadius: 4,
   border: '1px solid #d1d5db',
-  fontSize: 13,
+  fontSize: 12.5,
   outline: 'none',
   boxSizing: 'border-box',
+  background: '#ffffff',
+  color: '#111827',
 };
 
 const TH: React.CSSProperties = {
@@ -87,96 +99,55 @@ const pad2 = (n: number) => String(n).padStart(2, '0');
 const tanggalIndo = (isoTanggal: string) => {
   const [y, m, d] = isoTanggal.split('-');
   if (!y || !m || !d) return isoTanggal;
-  return `${d}-${m}-${y}`;
+  return `${d}/${m}/${y}`;
 };
 
-// Primitif pillInput/pillReadOnly/PillSelect/StepperIcon/Row DIDUPLIKASI
-// dari components/ModalValidasiObat.tsx (bukan diimpor — pola yang sama
-// dipakai di sana: menghindari risiko mengubah form lain yang sudah
-// teruji), supaya tampilan field & jam stepper modal ini konsisten
-// dengan modal Validasi Obat.
-const pillInput: React.CSSProperties = {
-  flex: 1,
-  minWidth: 0,
-  padding: '7px 14px',
-  borderRadius: 4,
-  border: '1px solid #d1d5db',
-  fontSize: 13,
-  outline: 'none',
-  boxSizing: 'border-box',
-  background: '#ffffff',
-  color: '#111827',
+const normalizeTimeHMS = (val: string): string => {
+  const parts = (val || '00:00:00').split(':');
+  const h = pad2(parseInt(parts[0], 10) || 0);
+  const m = pad2(parseInt(parts[1], 10) || 0);
+  const s = pad2(parseInt(parts[2], 10) || 0);
+  return `${h}:${m}:${s}`;
 };
 
-const pillReadOnly: React.CSSProperties = {
-  ...pillInput,
-  background: '#f9fafb',
-  color: '#374151',
-};
-
-const pillSelectStyle: React.CSSProperties = {
-  ...pillInput,
-  appearance: 'none',
-  WebkitAppearance: 'none',
-  paddingRight: 30,
-  cursor: 'pointer',
+const hitungDurasiTeks = (mulai: string, selesai: string): string => {
+  if (!mulai || !selesai || selesai === '00:00:00') return '-';
+  const [h1, m1] = mulai.split(':').map(Number);
+  const [h2, m2] = selesai.split(':').map(Number);
+  if ([h1, m1, h2, m2].some((n) => Number.isNaN(n))) return '-';
+  let diff = h2 * 60 + m2 - (h1 * 60 + m1);
+  if (diff < 0) diff += 24 * 60;
+  const jam = Math.floor(diff / 60);
+  const menit = diff % 60;
+  if (jam === 0) return `${menit} menit`;
+  return menit > 0 ? `${jam} jam ${menit} menit` : `${jam} jam`;
 };
 
 const StepperIcon: React.FC = () => (
-  <div
+  <span
     style={{
-      position: 'absolute',
-      right: 4,
-      top: '50%',
-      transform: 'translateY(-50%)',
-      width: 20,
-      height: 20,
-      borderRadius: '50%',
-      background: '#2563eb',
-      display: 'flex',
+      width: 18,
+      height: 18,
+      borderRadius: 0,
+      background: '#04C99E',
+      display: 'inline-flex',
       alignItems: 'center',
       justifyContent: 'center',
-      pointerEvents: 'none',
       flexShrink: 0,
     }}
   >
-    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-      <polyline points="17 8.5 12 3.5 7 8.5"></polyline>
-      <polyline points="7 15.5 12 20.5 17 15.5"></polyline>
+    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+      <polyline points="17 8.5 12 3.5 7 8.5" />
+      <polyline points="7 15.5 12 20.5 17 15.5" />
     </svg>
-  </div>
+  </span>
 );
 
-const PillSelect: React.FC<{
-  value: string;
-  onChange: (v: string) => void;
-  options: { value: string; label: string }[];
-  style?: React.CSSProperties;
-  disabled?: boolean;
-}> = ({ value, onChange, options, style, disabled }) => (
-  <div style={{ position: 'relative', flex: 1, minWidth: 0, display: 'flex', ...style }}>
-    <select disabled={disabled} value={value} onChange={(e) => onChange(e.target.value)} style={{ ...pillSelectStyle, ...(disabled ? { background: '#f9fafb', cursor: 'default' } : {}) }}>
-      {options.map((o) => (
-        <option key={o.value} value={o.value}>
-          {o.label}
-        </option>
-      ))}
-    </select>
-    <StepperIcon />
-  </div>
-);
-
-// Row — satu baris label:value ala form Khanza Desktop.
-const Row: React.FC<{ label: string; labelWidth?: number; children: React.ReactNode }> = ({ label, labelWidth = 90, children }) => (
-  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', rowGap: 8 }}>
-    <div style={{ width: labelWidth, flexShrink: 0, textAlign: 'right', fontSize: 12.5, color: '#111827' }}>{label} :</div>
-    <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', rowGap: 8 }}>{children}</div>
-  </div>
-);
-
-const range = (n: number) => Array.from({ length: n }, (_, i) => ({ value: pad2(i), label: pad2(i) }));
-
-const STATUS_OPSI = ['Menunggu', 'Proses Operasi', 'Selesai'];
+const STATUS_OPSI: { value: string; label: string; dot: string }[] = [
+  { value: 'Menunggu', label: 'Menunggu', dot: '#f97316' },
+  { value: 'Proses Operasi', label: 'Proses Operasi', dot: '#2563eb' },
+  { value: 'Selesai', label: 'Selesai', dot: '#16a34a' },
+];
 
 type DetailModalProps = {
   row: BookingOperasiRow;
@@ -184,39 +155,176 @@ type DetailModalProps = {
   onSaved: () => void;
 };
 
-const DetailBookingModal: React.FC<DetailModalProps> = ({ row, onClose, onSaved }) => {
-  const parseJam = (jam: string): [string, string, string] => {
-    const parts = (jam || '00:00:00').split(':');
-    return [pad2(parseInt(parts[0], 10) || 0), pad2(parseInt(parts[1], 10) || 0), pad2(parseInt(parts[2], 10) || 0)];
-  };
-  const [mulaiH0, mulaiM0, mulaiS0] = parseJam(row.jam_mulai);
-  const [selesaiH0, selesaiM0, selesaiS0] = parseJam(row.jam_selesai);
+type RuangOKOption = { kd_ruang_ok: string; nm_ruang_ok: string };
+type DokterOption = { kd_dokter: string; nm_dokter: string };
+type PaketOperasiOption = { kode_paket: string; nm_perawatan: string; kategori: string; kelas: string };
 
-  const [mh, setMh] = React.useState(mulaiH0);
-  const [mm, setMm] = React.useState(mulaiM0);
-  const [ms, setMs] = React.useState(mulaiS0);
-  const [sh, setSh] = React.useState(selesaiH0);
-  const [sm, setSm] = React.useState(selesaiM0);
-  const [ss, setSs] = React.useState(selesaiS0);
+type DropdownKey = 'ruang-ok' | 'status' | 'operator' | 'paket' | null;
+type PopPos = { top: number; left: number; width: number; openUp: boolean };
+
+const modalFieldStyle: React.CSSProperties = {
+  width: '100%',
+  height: 34,
+  padding: '0 10px',
+  borderRadius: 0,
+  border: '1px solid #d1d5db',
+  fontSize: 13,
+  color: '#111827',
+  background: '#ffffff',
+  outline: 'none',
+  boxSizing: 'border-box',
+  fontVariantNumeric: 'tabular-nums',
+};
+
+const modalLabelStyle: React.CSSProperties = {
+  display: 'block',
+  fontSize: 12,
+  fontWeight: 500,
+  color: '#374151',
+  marginBottom: 5,
+};
+
+const DetailBookingModal: React.FC<DetailModalProps> = ({ row, onClose, onSaved }) => {
+  const [tanggal, setTanggal] = React.useState(row.tanggal || todayStr());
+  const [jamMulai, setJamMulai] = React.useState(() => normalizeTimeHMS(row.jam_mulai));
+  const [jamSelesai, setJamSelesai] = React.useState(() => normalizeTimeHMS(row.jam_selesai));
   const [status, setStatus] = React.useState(row.status);
+
+  const [kdRuangOK, setKdRuangOK] = React.useState(row.kode_ok || '');
+  const [nmRuangOK, setNmRuangOK] = React.useState(row.nama_ruang_operasi || '');
+  const [kdDokter, setKdDokter] = React.useState(row.kode_operator || '');
+  const [nmDokter, setNmDokter] = React.useState(row.operator || '');
+  const [kodePaket, setKodePaket] = React.useState(row.kode_operasi || '');
+  const [nmPaket, setNmPaket] = React.useState(row.operasi || '');
+
+  const [ruangList, setRuangList] = React.useState<RuangOKOption[]>([]);
+  const [dokterList, setDokterList] = React.useState<DokterOption[]>([]);
+  const [paketList, setPaketList] = React.useState<PaketOperasiOption[]>([]);
+  const [loadingPaket, setLoadingPaket] = React.useState(false);
+
+  const [dokterQuery, setDokterQuery] = React.useState('');
+  const [paketQuery, setPaketQuery] = React.useState('');
+
+  const [openDrop, setOpenDrop] = React.useState<DropdownKey>(null);
+  const [dropPos, setDropPos] = React.useState<PopPos | null>(null);
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
-  const handleSimpan = async () => {
+  const dropPanelRef = React.useRef<HTMLDivElement>(null);
+  const triggerRefs = React.useRef<Record<string, HTMLElement | null>>({});
+
+  // Muat master Ruang OK & Dokter sekali saat modal dibuka
+  React.useEffect(() => {
+    let active = true;
+    fetch('/api/booking-operasi/ruang-ok')
+      .then((r) => (r.ok ? r.json() : []))
+      .then((d) => { if (active && Array.isArray(d)) setRuangList(d); })
+      .catch(() => {});
+    fetch('/api/dokter')
+      .then((r) => (r.ok ? r.json() : []))
+      .then((d) => { if (active && Array.isArray(d)) setDokterList(d); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  // Muat paket operasi (debounced sesuai pencarian saat dropdown paket dibuka)
+  React.useEffect(() => {
+    if (openDrop !== 'paket') return;
+    let active = true;
+    setLoadingPaket(true);
+    const t = setTimeout(() => {
+      const q = paketQuery.trim() ? `?search=${encodeURIComponent(paketQuery.trim())}` : '';
+      fetch(`/api/booking-operasi/paket-operasi${q}`)
+        .then((r) => (r.ok ? r.json() : []))
+        .then((d) => { if (active && Array.isArray(d)) setPaketList(d); })
+        .catch(() => { if (active) setPaketList([]); })
+        .finally(() => { if (active) setLoadingPaket(false); });
+    }, 180);
+    return () => { active = false; clearTimeout(t); };
+  }, [openDrop, paketQuery]);
+
+  const toggleDropdown = (key: Exclude<DropdownKey, null>, el: HTMLElement) => {
+    if (openDrop === key) {
+      setOpenDrop(null);
+      setDropPos(null);
+      return;
+    }
+    const rect = el.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom - 12;
+    const openUp = spaceBelow < 240 && rect.top > spaceBelow;
+    setDropPos({
+      top: openUp ? rect.top - 3 : rect.bottom + 3,
+      left: rect.left,
+      width: rect.width,
+      openUp,
+    });
+    if (key === 'operator') setDokterQuery('');
+    if (key === 'paket') setPaketQuery('');
+    setOpenDrop(key);
+  };
+
+  // Tutup dropdown saat klik luar
+  React.useEffect(() => {
+    if (!openDrop) return;
+    const onClickOutside = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (dropPanelRef.current?.contains(t)) return;
+      const btn = triggerRefs.current[openDrop];
+      if (btn?.contains(t)) return;
+      setOpenDrop(null);
+      setDropPos(null);
+    };
+    document.addEventListener('mousedown', onClickOutside);
+    return () => document.removeEventListener('mousedown', onClickOutside);
+  }, [openDrop]);
+
+  // Escape menutup dropdown dulu, lalu menutup modal
+  React.useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (openDrop) {
+        setOpenDrop(null);
+        setDropPos(null);
+      } else if (!saving) {
+        onClose();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [openDrop, saving, onClose]);
+
+  const filteredDokter = React.useMemo(() => {
+    const q = dokterQuery.trim().toLowerCase();
+    if (!q) return dokterList;
+    return dokterList.filter(
+      (d) => d.nm_dokter.toLowerCase().includes(q) || d.kd_dokter.toLowerCase().includes(q)
+    );
+  }, [dokterList, dokterQuery]);
+
+  const handleSimpan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!tanggal || !jamMulai || !kdRuangOK || !kdDokter || !kodePaket) {
+      setError('Tanggal, jam mulai, ruang OK, operator, dan tindakan operasi wajib diisi.');
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
-      const res = await fetch('/api/booking-operasi/update', {
+      const res = await fetch('/api/booking-operasi/edit', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           no_rawat: row.no_rawat,
-          kode_paket: row.kode_operasi,
-          tanggal: row.tanggal,
+          kode_paket_lama: row.kode_operasi,
+          tanggal_lama: row.tanggal,
           jam_mulai_lama: row.jam_mulai,
-          jam_mulai: `${mh}:${mm}:${ms}`,
-          jam_selesai: `${sh}:${sm}:${ss}`,
+          kode_paket: kodePaket,
+          tanggal,
+          jam_mulai: normalizeTimeHMS(jamMulai),
+          jam_selesai: normalizeTimeHMS(jamSelesai),
           status,
+          kd_dokter: kdDokter,
+          kd_ruang_ok: kdRuangOK,
         }),
       });
       const data = await res.json();
@@ -230,89 +338,476 @@ const DetailBookingModal: React.FC<DetailModalProps> = ({ row, onClose, onSaved 
     }
   };
 
+  const activeStatusOpt = STATUS_OPSI.find((o) => o.value === status) || STATUS_OPSI[0];
+
+  const triggerBtnStyle = (isOpen: boolean): React.CSSProperties => ({
+    width: '100%',
+    height: 34,
+    padding: '0 8px 0 10px',
+    borderRadius: 0,
+    border: isOpen ? '1px solid #04C99E' : '1px solid #d1d5db',
+    background: '#ffffff',
+    color: '#111827',
+    fontSize: 13,
+    cursor: 'pointer',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    boxSizing: 'border-box',
+    textAlign: 'left',
+  });
+
   return (
     <div
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      onClick={(e) => { if (e.target === e.currentTarget && !saving) onClose(); }}
       style={{
-        position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)',
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        zIndex: 1000, padding: 16,
+        position: 'fixed',
+        inset: 0,
+        background: 'rgba(15,23,42,0.45)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        zIndex: 1000,
+        padding: 16,
       }}
     >
-      <div style={{ background: '#fff', borderRadius: 14, width: '100%', maxWidth: 900, boxShadow: '0 20px 48px rgba(0,0,0,0.2)', display: 'flex', flexDirection: 'column', maxHeight: '90vh' }}>
-        <div style={{ padding: '16px 20px', borderBottom: '1px solid #e5e7eb', display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0 }}>
-          <div style={{ flex: 1, fontSize: 14, fontWeight: 700, color: '#111827' }}>Detail Jadwal Operasi</div>
-          <button onClick={onClose} style={{ border: 'none', background: 'none', fontSize: 20, cursor: 'pointer', color: '#9ca3af', padding: '0 4px', lineHeight: 1 }}>×</button>
+      <div
+        style={{
+          background: '#ffffff',
+          borderRadius: 0,
+          border: '1px solid #d1d5db',
+          width: '100%',
+          maxWidth: 680,
+          boxShadow: '0 12px 32px rgba(15,23,42,0.18)',
+          display: 'flex',
+          flexDirection: 'column',
+          maxHeight: '90vh',
+        }}
+      >
+        {/* Header flat putih bersih */}
+        <div
+          style={{
+            padding: '14px 20px',
+            borderBottom: '1px solid #e5e7eb',
+            display: 'flex',
+            alignItems: 'flex-start',
+            justifyContent: 'space-between',
+            gap: 12,
+            flexShrink: 0,
+          }}
+        >
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 15, fontWeight: 700, color: '#111827', lineHeight: 1.3 }}>
+              Detail Jadwal Operasi
+            </div>
+            <div style={{ fontSize: 12, color: '#6b7280', marginTop: 2, fontVariantNumeric: 'tabular-nums' }}>
+              {row.nama_pasien} · {row.no_rawat} · {row.rujukan_dari || '-'}{row.order ? ` (${row.order})` : ''}
+            </div>
+          </div>
+          <button
+            type="button"
+            aria-label="Tutup modal"
+            onClick={onClose}
+            disabled={saving}
+            style={{
+              width: 28,
+              height: 28,
+              border: 'none',
+              background: 'transparent',
+              fontSize: 20,
+              cursor: saving ? 'default' : 'pointer',
+              color: '#6b7280',
+              padding: 0,
+              lineHeight: 1,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+            onMouseEnter={(e) => { e.currentTarget.style.color = '#111827'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.color = '#6b7280'; }}
+          >
+            ×
+          </button>
         </div>
 
-        <div style={{ padding: 20, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <Row label="No.Rawat">
-            <input readOnly value={row.no_rawat} style={{ ...pillReadOnly, flex: '0 0 150px' }} />
-            <input readOnly value={row.nama_pasien} style={{ ...pillReadOnly, flex: 1 }} />
-            <input readOnly value={row.rujukan_dari} style={{ ...pillReadOnly, flex: '0 0 160px' }} />
-          </Row>
+        {/* Body */}
+        <form id="form-detail-jadwal-operasi" onSubmit={handleSimpan} style={{ padding: '18px 20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {/* Baris 1: Tanggal, Jam Mulai, Jam Selesai */}
+          <div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12 }}>
+              <div>
+                <label htmlFor="jadwal-tanggal" style={modalLabelStyle}>Tanggal Operasi</label>
+                <input
+                  id="jadwal-tanggal"
+                  type="date"
+                  value={tanggal}
+                  onChange={(e) => setTanggal(e.target.value)}
+                  onFocus={(e) => { e.currentTarget.style.borderColor = '#04C99E'; }}
+                  onBlur={(e) => { e.currentTarget.style.borderColor = '#d1d5db'; }}
+                  style={modalFieldStyle}
+                />
+              </div>
+              <div>
+                <label htmlFor="jadwal-jam-mulai" style={modalLabelStyle}>Jam Mulai</label>
+                <input
+                  id="jadwal-jam-mulai"
+                  type="time"
+                  step="1"
+                  value={jamMulai}
+                  onChange={(e) => setJamMulai(e.target.value)}
+                  onFocus={(e) => { e.currentTarget.style.borderColor = '#04C99E'; }}
+                  onBlur={(e) => { e.currentTarget.style.borderColor = '#d1d5db'; }}
+                  style={modalFieldStyle}
+                />
+              </div>
+              <div>
+                <label htmlFor="jadwal-jam-selesai" style={modalLabelStyle}>Jam Selesai</label>
+                <input
+                  id="jadwal-jam-selesai"
+                  type="time"
+                  step="1"
+                  value={jamSelesai}
+                  onChange={(e) => setJamSelesai(e.target.value)}
+                  onFocus={(e) => { e.currentTarget.style.borderColor = '#04C99E'; }}
+                  onBlur={(e) => { e.currentTarget.style.borderColor = '#d1d5db'; }}
+                  style={modalFieldStyle}
+                />
+              </div>
+            </div>
+            <div style={{ marginTop: 6, fontSize: 11.5, color: '#6b7280' }}>
+              Estimasi durasi: <strong style={{ color: '#111827' }}>{hitungDurasiTeks(jamMulai, jamSelesai)}</strong>
+            </div>
+          </div>
 
-          <Row label="Ruang OK">
-            <input readOnly value={row.kode_ok} style={{ ...pillReadOnly, flex: '0 0 70px' }} />
-            <input readOnly value={row.nama_ruang_operasi} style={{ ...pillReadOnly, flex: 1 }} />
-          </Row>
+          {/* Baris 2: Ruang OK (Kode | Nama) & Status Operasi */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div>
+              <label style={modalLabelStyle}>Ruang OK</label>
+              <div
+                ref={(el) => { triggerRefs.current['ruang-ok'] = el; }}
+                style={{ display: 'flex', gap: 6 }}
+              >
+                <input
+                  readOnly
+                  value={kdRuangOK}
+                  placeholder="Kode"
+                  onClick={() => { const el = triggerRefs.current['ruang-ok']; if (el) toggleDropdown('ruang-ok', el); }}
+                  style={{ ...modalFieldStyle, width: 72, flexShrink: 0, background: '#f9fafb', color: '#374151', cursor: 'pointer' }}
+                />
+                <button
+                  type="button"
+                  onClick={() => { const el = triggerRefs.current['ruang-ok']; if (el) toggleDropdown('ruang-ok', el); }}
+                  style={{ ...triggerBtnStyle(openDrop === 'ruang-ok'), flex: 1, minWidth: 0 }}
+                >
+                  <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {nmRuangOK || 'Pilih Ruang OK'}
+                  </span>
+                  <StepperIcon />
+                </button>
+              </div>
+            </div>
 
-          <Row label="Tanggal">
-            <input readOnly value={tanggalIndo(row.tanggal)} style={{ ...pillReadOnly, flex: '0 0 110px' }} />
-            <div style={{ width: 40, flexShrink: 0, textAlign: 'right', fontSize: 12.5, color: '#111827' }}>Mulai :</div>
-            <PillSelect value={mh} onChange={setMh} options={range(24)} style={{ flex: '0 0 60px' }} />
-            <PillSelect value={mm} onChange={setMm} options={range(60)} style={{ flex: '0 0 60px' }} />
-            <PillSelect value={ms} onChange={setMs} options={range(60)} style={{ flex: '0 0 60px' }} />
-            <div style={{ width: 30, flexShrink: 0, textAlign: 'right', fontSize: 12.5, color: '#111827' }}>s.d. :</div>
-            <PillSelect value={sh} onChange={setSh} options={range(24)} style={{ flex: '0 0 60px' }} />
-            <PillSelect value={sm} onChange={setSm} options={range(60)} style={{ flex: '0 0 60px' }} />
-            <PillSelect value={ss} onChange={setSs} options={range(60)} style={{ flex: '0 0 60px' }} />
-          </Row>
+            <div>
+              <label style={modalLabelStyle}>Status Operasi</label>
+              <button
+                ref={(el) => { triggerRefs.current['status'] = el; }}
+                type="button"
+                onClick={(e) => toggleDropdown('status', e.currentTarget)}
+                style={triggerBtnStyle(openDrop === 'status')}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  <span style={{ width: 8, height: 8, background: activeStatusOpt.dot, flexShrink: 0 }} />
+                  <span>{activeStatusOpt.label}</span>
+                </span>
+                <StepperIcon />
+              </button>
+            </div>
+          </div>
 
-          <Row label="Operator">
-            <input readOnly value={row.kode_operator} style={{ ...pillReadOnly, flex: '0 0 100px' }} />
-            <input readOnly value={row.operator} style={{ ...pillReadOnly, flex: 1 }} />
-          </Row>
+          {/* Baris 3: Dokter Operator (Kode | Nama) */}
+          <div>
+            <label style={modalLabelStyle}>Dokter Operator</label>
+            <div
+              ref={(el) => { triggerRefs.current['operator'] = el; }}
+              style={{ display: 'flex', gap: 6 }}
+            >
+              <input
+                readOnly
+                value={kdDokter}
+                placeholder="Kode"
+                onClick={() => { const el = triggerRefs.current['operator']; if (el) toggleDropdown('operator', el); }}
+                style={{ ...modalFieldStyle, width: 120, flexShrink: 0, background: '#f9fafb', color: '#374151', cursor: 'pointer' }}
+              />
+              <button
+                type="button"
+                onClick={() => { const el = triggerRefs.current['operator']; if (el) toggleDropdown('operator', el); }}
+                style={{ ...triggerBtnStyle(openDrop === 'operator'), flex: 1, minWidth: 0 }}
+              >
+                <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {nmDokter || 'Pilih Dokter Operator'}
+                </span>
+                <StepperIcon />
+              </button>
+            </div>
+          </div>
 
-          <Row label="Operasi">
-            <input readOnly value={row.kode_operasi} style={{ ...pillReadOnly, flex: '0 0 100px' }} />
-            <input readOnly value={row.operasi} style={{ ...pillReadOnly, flex: 1 }} />
-          </Row>
-
-          <Row label="Status">
-            <PillSelect
-              value={status}
-              onChange={setStatus}
-              options={STATUS_OPSI.map((v) => ({ value: v, label: v }))}
-              style={{ flex: '0 0 200px' }}
-            />
-          </Row>
+          {/* Baris 4: Tindakan / Operasi (Kode | Nama) */}
+          <div>
+            <label style={modalLabelStyle}>Tindakan / Operasi</label>
+            <div
+              ref={(el) => { triggerRefs.current['paket'] = el; }}
+              style={{ display: 'flex', gap: 6 }}
+            >
+              <input
+                readOnly
+                value={kodePaket}
+                placeholder="Kode"
+                onClick={() => { const el = triggerRefs.current['paket']; if (el) toggleDropdown('paket', el); }}
+                style={{ ...modalFieldStyle, width: 120, flexShrink: 0, background: '#f9fafb', color: '#374151', cursor: 'pointer' }}
+              />
+              <button
+                type="button"
+                onClick={() => { const el = triggerRefs.current['paket']; if (el) toggleDropdown('paket', el); }}
+                style={{ ...triggerBtnStyle(openDrop === 'paket'), flex: 1, minWidth: 0 }}
+              >
+                <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {nmPaket || 'Pilih Tindakan / Paket Operasi'}
+                </span>
+                <StepperIcon />
+              </button>
+            </div>
+          </div>
 
           {error && (
-            <div style={{ padding: 10, background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, color: '#991b1b', fontSize: 13 }}>
+            <div style={{ padding: '10px 12px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 0, color: '#991b1b', fontSize: 12.5 }}>
               {error}
             </div>
           )}
-        </div>
+        </form>
 
-        <div style={{ padding: '14px 20px', borderTop: '1px solid #e5e7eb', display: 'flex', justifyContent: 'flex-end', gap: 8, flexShrink: 0 }}>
+        {/* Footer — terpisah garis atas, warna primer #04C99E */}
+        <div
+          style={{
+            padding: '12px 20px',
+            borderTop: '1px solid #e5e7eb',
+            background: '#f9fafb',
+            display: 'flex',
+            justifyContent: 'flex-end',
+            gap: 8,
+            flexShrink: 0,
+          }}
+        >
           <button
             type="button"
             onClick={onClose}
-            style={{ padding: '8px 18px', borderRadius: 8, border: '1px solid #d1d5db', background: '#ffffff', color: '#374151', cursor: 'pointer', fontSize: 13, fontWeight: 500 }}
+            disabled={saving}
+            style={{
+              height: 36,
+              padding: '0 16px',
+              borderRadius: 0,
+              border: '1px solid #d1d5db',
+              background: '#ffffff',
+              color: '#374151',
+              cursor: saving ? 'default' : 'pointer',
+              fontSize: 13,
+              fontWeight: 500,
+            }}
+            onMouseEnter={(e) => { if (!saving) e.currentTarget.style.background = '#f3f4f6'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = '#ffffff'; }}
           >
             Batal
           </button>
           <button
-            type="button"
-            onClick={handleSimpan}
+            type="submit"
+            form="form-detail-jadwal-operasi"
             disabled={saving}
-            style={{ padding: '8px 18px', borderRadius: 8, border: 'none', background: saving ? '#9ca3af' : '#ec4899', color: '#ffffff', cursor: saving ? 'not-allowed' : 'pointer', fontSize: 13, fontWeight: 600 }}
+            style={{
+              height: 36,
+              padding: '0 20px',
+              borderRadius: 0,
+              border: 'none',
+              background: saving ? '#9ca3af' : '#04C99E',
+              color: '#ffffff',
+              cursor: saving ? 'not-allowed' : 'pointer',
+              fontSize: 13,
+              fontWeight: 600,
+            }}
+            onMouseEnter={(e) => { if (!saving) e.currentTarget.style.background = '#04B58E'; }}
+            onMouseLeave={(e) => { if (!saving) e.currentTarget.style.background = '#04C99E'; }}
           >
             {saving ? 'Menyimpan...' : 'Simpan'}
           </button>
         </div>
       </div>
+
+      {/* Portal Floating White-Card Dropdowns — tidak pernah terpotong overflow modal */}
+      {openDrop && dropPos && createPortal(
+        <div
+          ref={dropPanelRef}
+          style={{
+            position: 'fixed',
+            top: dropPos.top,
+            left: dropPos.left,
+            width: dropPos.width,
+            transform: dropPos.openUp ? 'translateY(-100%)' : 'none',
+            background: '#ffffff',
+            border: '1px solid #d1d5db',
+            borderRadius: 0,
+            boxShadow: '0 8px 24px rgba(15,23,42,0.16)',
+            zIndex: 2000,
+            display: 'flex',
+            flexDirection: 'column',
+            maxHeight: 260,
+            overflow: 'hidden',
+          }}
+        >
+          {openDrop === 'ruang-ok' && (
+            <div style={{ overflowY: 'auto' }}>
+              {ruangList.length === 0 ? (
+                <div style={{ padding: '10px 12px', fontSize: 12, color: '#6b7280' }}>Tidak ada data ruang OK</div>
+              ) : ruangList.map((rk) => {
+                const active = rk.kd_ruang_ok === kdRuangOK;
+                return (
+                  <button
+                    key={rk.kd_ruang_ok}
+                    type="button"
+                    onClick={() => { setKdRuangOK(rk.kd_ruang_ok); setNmRuangOK(rk.nm_ruang_ok); setOpenDrop(null); setDropPos(null); }}
+                    style={{
+                      width: '100%', padding: '8px 10px', border: 'none', borderRadius: 0,
+                      background: active ? '#EBFAED' : '#ffffff', color: active ? '#047857' : '#111827',
+                      fontSize: 12.5, fontWeight: active ? 600 : 400, cursor: 'pointer', textAlign: 'left',
+                      display: 'flex', alignItems: 'center', gap: 8,
+                    }}
+                    onMouseEnter={(e) => { if (!active) e.currentTarget.style.background = '#F4FBF8'; }}
+                    onMouseLeave={(e) => { if (!active) e.currentTarget.style.background = '#ffffff'; }}
+                  >
+                    <span style={{ color: '#6b7280', fontWeight: 600, minWidth: 36 }}>{rk.kd_ruang_ok}</span>
+                    <span>{rk.nm_ruang_ok}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {openDrop === 'status' && (
+            <div>
+              {STATUS_OPSI.map((opt) => {
+                const active = opt.value === status;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => { setStatus(opt.value); setOpenDrop(null); setDropPos(null); }}
+                    style={{
+                      width: '100%', padding: '8px 10px', border: 'none', borderRadius: 0,
+                      background: active ? '#EBFAED' : '#ffffff', color: active ? '#047857' : '#111827',
+                      fontSize: 12.5, fontWeight: active ? 600 : 400, cursor: 'pointer', textAlign: 'left',
+                      display: 'flex', alignItems: 'center', gap: 8,
+                    }}
+                    onMouseEnter={(e) => { if (!active) e.currentTarget.style.background = '#F4FBF8'; }}
+                    onMouseLeave={(e) => { if (!active) e.currentTarget.style.background = '#ffffff'; }}
+                  >
+                    <span style={{ width: 8, height: 8, background: opt.dot, flexShrink: 0 }} />
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {openDrop === 'operator' && (
+            <>
+              <div style={{ padding: 6, borderBottom: '1px solid #e5e7eb', background: '#f9fafb' }}>
+                <input
+                  type="text"
+                  autoFocus
+                  placeholder="Cari nama atau kode dokter..."
+                  value={dokterQuery}
+                  onChange={(e) => setDokterQuery(e.target.value)}
+                  style={{ ...modalFieldStyle, height: 30, fontSize: 12 }}
+                />
+              </div>
+              <div style={{ overflowY: 'auto', flex: 1 }}>
+                {filteredDokter.length === 0 ? (
+                  <div style={{ padding: '10px 12px', fontSize: 12, color: '#6b7280' }}>Dokter tidak ditemukan</div>
+                ) : filteredDokter.map((d) => {
+                  const active = d.kd_dokter === kdDokter;
+                  return (
+                    <button
+                      key={d.kd_dokter}
+                      type="button"
+                      onClick={() => { setKdDokter(d.kd_dokter); setNmDokter(d.nm_dokter); setOpenDrop(null); setDropPos(null); }}
+                      style={{
+                        width: '100%', padding: '8px 10px', border: 'none', borderRadius: 0,
+                        background: active ? '#EBFAED' : '#ffffff', color: active ? '#047857' : '#111827',
+                        fontSize: 12.5, fontWeight: active ? 600 : 400, cursor: 'pointer', textAlign: 'left',
+                        display: 'flex', alignItems: 'center', gap: 10,
+                      }}
+                      onMouseEnter={(e) => { if (!active) e.currentTarget.style.background = '#F4FBF8'; }}
+                      onMouseLeave={(e) => { if (!active) e.currentTarget.style.background = '#ffffff'; }}
+                    >
+                      <span style={{ width: 108, flexShrink: 0, fontSize: 12, color: '#6b7280', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{d.kd_dokter}</span>
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.nm_dokter}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
+
+          {openDrop === 'paket' && (
+            <>
+              <div style={{ padding: 6, borderBottom: '1px solid #e5e7eb', background: '#f9fafb' }}>
+                <input
+                  type="text"
+                  autoFocus
+                  placeholder="Cari nama tindakan atau kode paket..."
+                  value={paketQuery}
+                  onChange={(e) => setPaketQuery(e.target.value)}
+                  style={{ ...modalFieldStyle, height: 30, fontSize: 12 }}
+                />
+              </div>
+              <div style={{ overflowY: 'auto', flex: 1 }}>
+                {loadingPaket ? (
+                  <div style={{ padding: '10px 12px', fontSize: 12, color: '#6b7280' }}>Memuat daftar paket operasi...</div>
+                ) : paketList.length === 0 ? (
+                  <div style={{ padding: '10px 12px', fontSize: 12, color: '#6b7280' }}>Tindakan operasi tidak ditemukan</div>
+                ) : paketList.map((p) => {
+                  const active = p.kode_paket === kodePaket;
+                  return (
+                    <button
+                      key={p.kode_paket}
+                      type="button"
+                      onClick={() => { setKodePaket(p.kode_paket); setNmPaket(p.nm_perawatan); setOpenDrop(null); setDropPos(null); }}
+                      style={{
+                        width: '100%', padding: '8px 10px', border: 'none', borderRadius: 0,
+                        background: active ? '#EBFAED' : '#ffffff', color: active ? '#047857' : '#111827',
+                        fontSize: 12.5, fontWeight: active ? 600 : 400, cursor: 'pointer', textAlign: 'left',
+                        display: 'flex', alignItems: 'flex-start', gap: 10,
+                      }}
+                      onMouseEnter={(e) => { if (!active) e.currentTarget.style.background = '#F4FBF8'; }}
+                      onMouseLeave={(e) => { if (!active) e.currentTarget.style.background = '#ffffff'; }}
+                    >
+                      <span style={{ width: 108, flexShrink: 0, fontSize: 12, color: '#6b7280', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{p.kode_paket}</span>
+                      <span style={{ minWidth: 0, flex: 1 }}>
+                        <div>{p.nm_perawatan}</div>
+                        {(p.kategori || p.kelas) && (
+                          <div style={{ fontSize: 11, color: '#6b7280', marginTop: 1 }}>
+                            {[p.kategori, p.kelas].filter(Boolean).join(' · ')}
+                          </div>
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
+        </div>,
+        document.body
+      )}
     </div>
   );
 };
@@ -379,23 +874,23 @@ export const JadwalOperasiView: React.FC = () => {
       <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap', flexShrink: 0 }}>
         <div>
           <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 4 }}>Status</label>
-          <div style={{ display: 'inline-flex', background: '#f3f4f6', borderRadius: 12, padding: 4, gap: 4 }}>
+          <div style={{ display: 'inline-flex', background: '#f3f4f6', borderRadius: 4, padding: 3, gap: 2 }}>
             {FILTER_OPTIONS.map((opt) => (
               <button
                 key={opt.key}
                 type="button"
                 onClick={() => setFilter(opt.key)}
                 style={{
-                  padding: '6px 24px',
-                  borderRadius: 8,
-                  border: filter === opt.key ? '1px solid #d1d5db' : 'none',
+                  height: 30,
+                  padding: '0 14px',
+                  borderRadius: 3,
+                  border: filter === opt.key ? '1px solid #d1d5db' : '1px solid transparent',
                   background: filter === opt.key ? '#ffffff' : 'transparent',
-                  color: filter === opt.key ? '#111827' : '#6b7280',
+                  color: filter === opt.key ? '#04B58E' : '#4b5563',
                   cursor: 'pointer',
-                  fontSize: 13,
-                  fontWeight: filter === opt.key ? 500 : 400,
-                  transition: 'all 0.2s ease',
-                  boxShadow: filter === opt.key ? '0 1px 3px rgba(0, 0, 0, 0.1)' : 'none',
+                  fontSize: 12,
+                  fontWeight: filter === opt.key ? 600 : 400,
+                  transition: 'all 0.15s ease',
                   whiteSpace: 'nowrap',
                 }}
               >

@@ -120,8 +120,8 @@ func getPeruriPerluDiproses(db *sql.DB) gin.HandlerFunc {
 		branches := []string{}
 		args := []interface{}{}
 
-		// ── 1. Ringkasan Perawatan ──────────────────────────────────────────
-		if jenisDokumen == "" || jenisDokumen == "Semua" || jenisDokumen == "Ringkasan Perawatan" {
+		// ── 1. Ringkasan Perawatan (hanya Rawat Jalan; Rawat Inap tidak ditampilkan) ──
+		if jenis != "Ranap" && (jenisDokumen == "" || jenisDokumen == "Semua" || jenisDokumen == "Ringkasan Perawatan") {
 			tteCols := `0 AS dok_sudah, 0 AS dok_belum`
 			sudahTteFilter := ``
 			if tteTersedia {
@@ -154,7 +154,7 @@ func getPeruriPerluDiproses(db *sql.DB) gin.HandlerFunc {
 				LEFT JOIN dokter d ON d.kd_dokter = IFNULL(dp.kd_dokter, r.kd_dokter)
 				LEFT JOIN poliklinik pl ON pl.kd_poli = r.kd_poli
 				LEFT JOIN penjab pj ON pj.kd_pj = r.kd_pj
-				WHERE r.tgl_registrasi BETWEEN ? AND ? AND r.stts <> 'Batal'` + sudahTteFilter
+				WHERE r.tgl_registrasi BETWEEN ? AND ? AND r.stts <> 'Batal' AND r.status_lanjut <> 'Ranap'` + sudahTteFilter
 			bq, ba := appendCommonFilters(q, []interface{}{tglAwal, tglAkhir}, `IFNULL(dp.kd_dokter, r.kd_dokter)`)
 			branches = append(branches, bq)
 			args = append(args, ba...)

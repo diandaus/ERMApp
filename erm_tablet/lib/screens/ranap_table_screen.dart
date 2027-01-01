@@ -10,7 +10,7 @@ import '../widgets/modal_tengah.dart';
 import '../widgets/rentang_tanggal.dart';
 
 const kBorder = kLine;
-const kSidebarGreen = kPrimary;
+Color get kSidebarGreen => kPrimary;
 
 /// RanapTableScreen — versi LANDSCAPE dari daftar pasien Rawat Inap,
 /// gaya tabel data (padanan contoh referensi user: "Doctors List" —
@@ -262,7 +262,7 @@ class _StatusDropdown extends StatelessWidget {
                     SizedBox(
                         width: 22,
                         child: e.key == value
-                            ? const Icon(Icons.check,
+                            ? Icon(Icons.check,
                                 size: 18, color: kPrimaryDark)
                             : null),
                     const SizedBox(width: 6),
@@ -286,12 +286,12 @@ class _StatusDropdown extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Text(_opsi[value] ?? value,
-                style: const TextStyle(
+                style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
                     color: kPrimaryDark)),
             const SizedBox(width: 6),
-            const Icon(Icons.arrow_drop_down, size: 26, color: kPrimaryDark),
+            Icon(Icons.arrow_drop_down, size: 26, color: kPrimaryDark),
           ],
         ),
       ),
@@ -459,7 +459,7 @@ class _FilterPanelState extends State<_FilterPanel> {
                                   const BorderSide(color: Color(0xFFCFD1D1))),
                           focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(6),
-                              borderSide: const BorderSide(
+                              borderSide: BorderSide(
                                   color: kPrimary, width: 1.5)),
                         ),
                         style: const TextStyle(fontSize: 15),
@@ -628,10 +628,10 @@ class _PatientRow extends StatelessWidget {
                   Container(
                     width: 34,
                     height: 34,
-                    decoration: const BoxDecoration(
+                    decoration: BoxDecoration(
                         color: kPrimarySoft, shape: BoxShape.circle),
                     child:
-                        const Icon(Icons.person, size: 18, color: kPrimaryDark),
+                        Icon(Icons.person, size: 18, color: kPrimaryDark),
                   ),
                   const SizedBox(width: 10),
                   Expanded(

@@ -882,7 +882,7 @@ export const RegistrasiView: React.FC = () => {
                         </button>
                       </td>
                       <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>
-                        <MenuNoRawat noRawat={patient.no_rawat} namaPasien={patient.nm_pasien} />
+                        <MenuNoRawat noRawat={patient.no_rawat} namaPasien={patient.nm_pasien} noRm={patient.no_rkm_medis} />
                       </td>
                       <td style={{ padding: '6px 8px', borderBottom: '1px solid #e5e7eb' }}>
                         <div style={{ fontSize: 12, color: '#000000', fontWeight: 700 }}>
